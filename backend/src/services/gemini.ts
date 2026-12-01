@@ -20,6 +20,18 @@ const defaultBatchSize = 10
 
 class RetryableGeminiResponseError extends Error {}
 
+class GeminiAvailabilityError extends Error {
+  constructor(message: string, readonly status: 429 | 503) {
+    super(message)
+  }
+}
+
+type ModelSelection = {
+  current: string
+  fallback: string | undefined
+  usingFallback: boolean
+}
+
 function getBatchSize(): number {
   const configured = process.env.GEMINI_BATCH_SIZE
   if (configured === undefined || configured === '') return defaultBatchSize
@@ -160,8 +172,11 @@ ${JSON.stringify(promptEmails)}`
         ? { message: providerError.message }
         : {}),
     })
+    if (response.status === 429) {
+      throw new GeminiAvailabilityError('Gemini rate or quota limit reached. Please try scanning again later.', 429)
+    }
     if (response.status === 503) {
-      throw new Error('Gemini is temporarily unavailable due to high demand. Please try scanning again in a minute.')
+      throw new GeminiAvailabilityError('Gemini is temporarily unavailable due to high demand. Please try scanning again in a minute.', 503)
     }
     throw new Error(`Gemini analysis failed (HTTP ${response.status}). Check backend configuration and try again.`)
   }
@@ -209,10 +224,32 @@ ${JSON.stringify(promptEmails)}`
   }
 }
 
-async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, model: string): Promise<EmailAnalysis[]> {
+async function requestWithFallback(
+  emails: EmailForAnalysis[],
+  apiKey: string,
+  models: ModelSelection,
+): Promise<unknown> {
+  try {
+    return await requestGemini(emails, apiKey, models.current)
+  } catch (error) {
+    if (error instanceof GeminiAvailabilityError && models.usingFallback) {
+      throw new GeminiAvailabilityError(`Primary and fallback Gemini models could not complete the scan. ${error.message}`, error.status)
+    }
+    if (!(error instanceof GeminiAvailabilityError) || !models.fallback || models.fallback === models.current) {
+      throw error
+    }
+    console.warn('Gemini unavailable; switching to fallback model for this scan:', { status: error.status })
+    models.current = models.fallback
+    models.fallback = undefined
+    models.usingFallback = true
+    return requestWithFallback(emails, apiKey, models)
+  }
+}
+
+async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, models: ModelSelection): Promise<EmailAnalysis[]> {
   let response: unknown
   try {
-    response = await requestGemini(emails, apiKey, model)
+    response = await requestWithFallback(emails, apiKey, models)
   } catch (error) {
     if (!(error instanceof RetryableGeminiResponseError) || emails.length <= 1) throw error
     const midpoint = Math.floor(emails.length / 2)
@@ -220,8 +257,8 @@ async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, model: s
       originalBatchSize: emails.length,
       batchSizes: [midpoint, emails.length - midpoint],
     })
-    const first = await analyzeBatch(emails.slice(0, midpoint), apiKey, model)
-    const second = await analyzeBatch(emails.slice(midpoint), apiKey, model)
+    const first = await analyzeBatch(emails.slice(0, midpoint), apiKey, models)
+    const second = await analyzeBatch(emails.slice(midpoint), apiKey, models)
     return [...first, ...second]
   }
 
@@ -232,7 +269,7 @@ async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, model: s
 
   // Retry omitted messages individually so one difficult message cannot discard valid results.
   for (const email of missingEmails) {
-    const [retry] = validateAnalyses(await requestGemini([email], apiKey, model), new Set([email.id]))
+    const [retry] = validateAnalyses(await requestWithFallback([email], apiKey, models), new Set([email.id]))
     if (!retry) {
       throw new Error('Gemini omitted a message in the batch and its individual retry. Try a smaller batch.')
     }
@@ -247,7 +284,10 @@ async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, model: s
 }
 
 /** Send normalized emails to Gemini and return validated structured results. */
-export async function analyzeEmails(emails: EmailForAnalysis[]): Promise<EmailAnalysis[]> {
+export async function analyzeEmails(
+  emails: EmailForAnalysis[],
+  onProgress?: (progress: { completed: number; total: number }) => void,
+): Promise<EmailAnalysis[]> {
   if (emails.length === 0) return []
 
   const apiKey = process.env.GEMINI_API_KEY
@@ -255,11 +295,21 @@ export async function analyzeEmails(emails: EmailForAnalysis[]): Promise<EmailAn
   if (!apiKey || !model) throw new Error('Gemini is not configured on the backend.')
 
   const batchSize = getBatchSize()
+  const models: ModelSelection = {
+    current: model,
+    fallback: process.env.GEMINI_FALLBACK_MODEL?.trim() || undefined,
+    usingFallback: false,
+  }
   const analyses: EmailAnalysis[] = []
+  const total = Math.ceil(emails.length / batchSize)
+  let completed = 0
+  onProgress?.({ completed, total })
 
   for (let offset = 0; offset < emails.length; offset += batchSize) {
     const batch = emails.slice(offset, offset + batchSize)
-    analyses.push(...await analyzeBatch(batch, apiKey, model))
+    analyses.push(...await analyzeBatch(batch, apiKey, models))
+    completed += 1
+    onProgress?.({ completed, total })
   }
 
   return analyses

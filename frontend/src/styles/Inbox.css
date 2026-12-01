@@ -40,6 +40,59 @@ body:has(.inbox-page)::-webkit-scrollbar {
 .gmail-analysis-error { color: #b42318; }
 .gmail-analysis-status { color: #166534; font-size: 13px; }
 
+.gmail-analysis-progress {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 16px;
+  padding: 12px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: #133048;
+  font-size: 13px;
+}
+
+.gmail-analysis-progress > span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.gmail-progress-heading { font-weight: 600; }
+
+.gmail-progress-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e1e9f1;
+}
+
+.gmail-progress-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: #245b8f;
+  animation: gmail-batch-progress 40s ease-out forwards;
+}
+
+.gmail-progress-fill-complete {
+  width: 100%;
+  animation: none;
+}
+
+@keyframes gmail-batch-progress {
+  from { width: 0; }
+  to { width: 90%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gmail-progress-fill {
+    width: 50%;
+    animation: none;
+  }
+
+  .gmail-progress-fill-complete { width: 100%; }
+}
+
 .email-list-panel,
 .detail-panel {
   min-width: 0;

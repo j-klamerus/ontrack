@@ -235,19 +235,42 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     return
   }
 
+  const streamProgress = req.get('accept')?.includes('application/x-ndjson') ?? false
+  if (streamProgress) {
+    res.set({
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Buffering': 'no',
+    })
+    res.flushHeaders()
+  }
+  const sendEvent = (event: object) => res.write(`${JSON.stringify(event)}\n`)
+
   try {
     const gmail = createGmailClient(refreshToken)
     const emails = await fetchRecentEmails(gmail, maxResults)
-    const analyses = await analyzeEmails(emails)
+    const analyses = await analyzeEmails(emails, streamProgress
+      ? (progress) => { sendEvent({ type: 'progress', ...progress }) }
+      : undefined)
     const analysisById = new Map(analyses.map((analysis) => [analysis.id, analysis]))
-    res.json({
+    const result = {
       emails: emails.map((email) => ({ ...email, ...analysisById.get(email.id) })),
-    })
+    }
+    if (streamProgress) {
+      sendEvent({ type: 'result', ...result })
+      res.end()
+    } else {
+      res.json(result)
+    }
   } catch (error) {
     console.error('Email analysis failed:', error)
-    res.status(502).json({
-      error: error instanceof Error ? error.message : 'Could not fetch and analyze Gmail messages.',
-    })
+    const message = error instanceof Error ? error.message : 'Could not fetch and analyze Gmail messages.'
+    if (streamProgress) {
+      sendEvent({ type: 'error', error: message })
+      res.end()
+    } else {
+      res.status(502).json({ error: message })
+    }
   }
 })
 

@@ -17,6 +17,11 @@ export type GmailAnalysis = {
   commitments: Array<{ title: string; dueAt: string; confidence: number }>
 }
 
+export type GmailAnalysisProgress = {
+  completed: number
+  total: number
+}
+
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
 
 export function getStableGmailNumericId(value: string): number {
@@ -65,20 +70,86 @@ export async function startGmailConnection(): Promise<string> {
   return body.authorizationUrl
 }
 
-export async function analyzeGmail(maxResults = 20): Promise<GmailAnalysis[]> {
+export async function analyzeGmail(
+  maxResults = 20,
+  onProgress?: (progress: GmailAnalysisProgress) => void,
+): Promise<GmailAnalysis[]> {
   if (!Number.isInteger(maxResults) || maxResults < 10 || maxResults > 50) {
     throw new Error('Email scan limit must be a whole number from 10 to 50.')
   }
 
-  const body = await readApiJson(await authenticatedFetch('/api/emails/analyze', {
+  const response = await authenticatedFetch('/api/emails/analyze', {
     method: 'POST',
+    headers: onProgress ? { Accept: 'application/x-ndjson' } : {},
     body: JSON.stringify({ maxResults }),
-  }))
+  })
+
+  if (response.ok && onProgress && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    return readGmailAnalysisStream(response, onProgress)
+  }
+  const body = await readApiJson(response)
 
   if (!Array.isArray(body.emails) || !body.emails.every(isGmailAnalysis)) {
     throw new Error('The email analysis response was invalid.')
   }
   return body.emails
+}
+
+export async function readGmailAnalysisStream(
+  response: Response,
+  onProgress: (progress: GmailAnalysisProgress) => void,
+): Promise<GmailAnalysis[]> {
+  if (!response.body) throw new Error('The email analysis stream was unavailable.')
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let result: GmailAnalysis[] | undefined
+
+  const readEvent = (line: string) => {
+    if (!line.trim()) return
+    let value: unknown
+    try {
+      value = JSON.parse(line) as unknown
+    } catch {
+      throw new Error('The email analysis stream contained invalid data.')
+    }
+    if (typeof value !== 'object' || value === null || Array.isArray(value) || result) {
+      throw new Error('The email analysis stream contained invalid data.')
+    }
+    const event = value as Record<string, unknown>
+    if (event.type === 'error' && typeof event.error === 'string') throw new Error(event.error)
+    if (
+      event.type === 'progress' &&
+      typeof event.completed === 'number' && Number.isInteger(event.completed) &&
+      typeof event.total === 'number' && Number.isInteger(event.total) &&
+      event.total > 0 && event.completed >= 0 && event.completed <= event.total
+    ) {
+      onProgress({ completed: event.completed, total: event.total })
+      return
+    }
+    if (event.type === 'result' && Array.isArray(event.emails) && event.emails.every(isGmailAnalysis)) {
+      result = event.emails
+      return
+    }
+    throw new Error('The email analysis stream contained invalid data.')
+  }
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      buffer += decoder.decode(value, { stream: !done })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) readEvent(line)
+      if (done) break
+    }
+    readEvent(buffer)
+    if (!result) throw new Error('The email analysis stream ended before results were received.')
+    return result
+  } finally {
+    reader.releaseLock()
+  }
 }
 
 /** Converts live Gmail analysis into the existing Inbox model without persisting message content. */

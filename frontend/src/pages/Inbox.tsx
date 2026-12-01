@@ -31,7 +31,7 @@ import {
   signalOptions,
   type EmailSort,
 } from './inbox/types'
-import { analyzeGmail, toStudentEmails, type GmailAnalysis } from '../services/gmailAnalysis'
+import { analyzeGmail, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
 import { getEmailScanLimit } from '../services/emailScanLimit'
 import { saveGmailCommitmentSuggestions } from '../services/gmailCommitmentSuggestions'
 
@@ -74,6 +74,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   const { searchTerm, activeFilter, priorityFilter, signalFilter, selectedId } = viewState
   const [gmailAnalyses, setGmailAnalyses] = useState<GmailAnalysis[] | null>(null)
   const [isAnalyzingGmail, setIsAnalyzingGmail] = useState(false)
+  const [gmailProgress, setGmailProgress] = useState<GmailAnalysisProgress | null>(null)
   const [gmailAnalysisError, setGmailAnalysisError] = useState<string | null>(null)
   const [gmailPlannerMessage, setGmailPlannerMessage] = useState<string | null>(null)
 
@@ -558,10 +559,11 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
 
   const handleAnalyzeGmail = async () => {
     setIsAnalyzingGmail(true)
+    setGmailProgress(null)
     setGmailAnalysisError(null)
     setGmailPlannerMessage(null)
     try {
-      const analyses = await analyzeGmail(getEmailScanLimit())
+      const analyses = await analyzeGmail(getEmailScanLimit(), setGmailProgress)
       const liveEmails = toStudentEmails(analyses)
       onGmailScanComplete({
         totalEmails: analyses.length,
@@ -604,6 +606,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       setGmailAnalysisError(error instanceof Error ? error.message : 'Unable to analyze Gmail messages.')
     } finally {
       setIsAnalyzingGmail(false)
+      setGmailProgress(null)
     }
   }
 
@@ -634,6 +637,31 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           {isAnalyzingGmail ? 'Fetching and analyzing...' : gmailAnalyses === null ? 'Analyze Gmail' : 'Refresh Gmail'}
         </button>
       </div>
+      {isAnalyzingGmail && (
+        <div className="gmail-analysis-progress">
+          <div className="gmail-progress-heading" role="status" aria-live="polite">
+            {!gmailProgress
+              ? 'Fetching Gmail messages...'
+              : gmailProgress.completed === gmailProgress.total
+                ? `Completed ${gmailProgress.total} of ${gmailProgress.total} batches. Finishing up...`
+                : `Analyzing batch ${gmailProgress.completed + 1} of ${gmailProgress.total} (${gmailProgress.completed} completed)`}
+          </div>
+          <div
+            className="gmail-progress-track"
+            role="progressbar"
+            aria-label={gmailProgress ? 'Gmail batch analysis' : 'Fetching Gmail messages'}
+            aria-valuetext={gmailProgress && gmailProgress.completed === gmailProgress.total
+              ? 'All batches completed'
+              : 'Activity animation; exact progress is unavailable'}
+          >
+            <div
+              key={gmailProgress?.completed ?? 'fetching'}
+              className={`gmail-progress-fill${gmailProgress && gmailProgress.completed === gmailProgress.total ? ' gmail-progress-fill-complete' : ''}`}
+            />
+          </div>
+          <span>Batch progress is estimated; retries may take longer.</span>
+        </div>
+      )}
       {gmailAnalysisError && <p className="gmail-analysis-error" role="alert">{gmailAnalysisError}</p>}
       {gmailPlannerMessage && <p className="gmail-analysis-status" role="status">{gmailPlannerMessage}</p>}
       <div className="inbox-shell">

@@ -54,8 +54,72 @@ test('live Gmail analyses map into stable, displayable Inbox messages', async ()
       spamLikelihood: 0.02,
       commitments: analyses[0].commitments
     })
+
     assert.equal(emails[1].email, 'teacher@example.edu')
     assert.equal(emails[1].date, '')
+  } finally {
+    await server.close()
+  }
+})
+
+test('reads chunked Gmail progress, results, and errors without losing UTF-8 data', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { readGmailAnalysisStream } = await server.ssrLoadModule('/src/services/gmailAnalysis.ts')
+    const email = {
+      id: 'one',
+      threadId: null,
+      sender: 'sender@example.edu',
+      subject: 'Café',
+      receivedAt: null,
+      read: false,
+      body: 'Test',
+      summary: 'Test',
+      priority: 'Low',
+      important: false,
+      spamLikelihood: 0,
+      signals: ['General'],
+      commitments: []
+    }
+    const responseFor = (text) => {
+      const bytes = new TextEncoder().encode(text)
+      return new Response(new ReadableStream({
+        start(controller) {
+          for (let index = 0; index < bytes.length; index += 3) controller.enqueue(bytes.slice(index, index + 3))
+          controller.close()
+        }
+      }))
+    }
+    const events = [
+      { type: 'progress', completed: 0, total: 2 },
+      { type: 'progress', completed: 1, total: 2 },
+      { type: 'progress', completed: 2, total: 2 },
+      { type: 'result', emails: [email] }
+    ]
+    const progress = []
+    const result = await readGmailAnalysisStream(
+      responseFor(events.map((event) => JSON.stringify(event)).join('\n') + '\n'),
+      (event) => progress.push(event)
+    )
+    assert.deepEqual(progress, [
+      { completed: 0, total: 2 },
+      { completed: 1, total: 2 },
+      { completed: 2, total: 2 }
+    ])
+    assert.deepEqual(result, [email])
+
+    await assert.rejects(
+      readGmailAnalysisStream(responseFor('{"type":"error","error":"Try again later"}\n'), () => {}),
+      /Try again later/
+    )
+    await assert.rejects(
+      readGmailAnalysisStream(responseFor('{"type":"progress","completed":0,"total":2}\n'), () => {}),
+      /ended before results/
+    )
+    await assert.rejects(
+      readGmailAnalysisStream(responseFor('{"type":"progress","completed":3,"total":2}\n'), () => {}),
+      /invalid data/
+    )
   } finally {
     await server.close()
   }
