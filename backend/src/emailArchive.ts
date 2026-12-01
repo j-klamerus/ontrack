@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { EmailForAnalysis } from './services/gmail.js'
 import type { EmailAnalysis } from './services/gemini.js'
 
-export type ArchivedEmail = EmailForAnalysis & EmailAnalysis
+export type ArchivedEmail = EmailForAnalysis & EmailAnalysis & { analysisVersion?: number }
 
 /** Encrypts each account's archive and serializes read/merge/write operations. */
 export class EmailArchive {
@@ -52,6 +52,17 @@ export class EmailArchive {
 
   get(userId: string): Promise<ArchivedEmail[]> {
     return this.enqueue(() => this.read(userId))
+  }
+
+  /** Delete this account's encrypted archive file; a missing file is already cleared. */
+  clear(userId: string): Promise<void> {
+    return this.enqueue(async () => {
+      try {
+        await unlink(this.pathFor(userId))
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+      }
+    })
   }
 
   merge(userId: string, emails: ArchivedEmail[]): Promise<ArchivedEmail[]> {

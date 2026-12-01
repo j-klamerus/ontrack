@@ -90,7 +90,7 @@ function MessageDetailPanel({
           {email.spamDetected && (
             <div className="info-card danger-card">
               <span className="section-label">Spam detection</span>
-              <p>This message matched an enabled spam rule or blocked sender. It has not been moved automatically.</p>
+              <p>This message was flagged as spam by Gemini analysis, an enabled spam rule, or a blocked sender. It has not been moved automatically.</p>
             </div>
           )}
 

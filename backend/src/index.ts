@@ -4,8 +4,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { createClient } from '@supabase/supabase-js'
 import { google } from 'googleapis'
 import { randomUUID } from 'node:crypto'
-import { analyzeEmails } from './services/gemini.js'
-import { fetchRecentEmails } from './services/gmail.js'
+import { analyzeEmails, ANALYSIS_VERSION } from './services/gemini.js'
+import { fetchEmailsById, isGmailRateLimitError, listRecentEmailIds } from './services/gmail.js'
 import {
   evaluateEmailRules,
   type EmailPriorityRule,
@@ -233,6 +233,27 @@ app.get('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedReq
   }
 })
 
+const activeEmailScans = new Map<string, AbortController>()
+
+app.delete('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
+  if (!req.userId) {
+    res.status(401).json({ error: 'Sign in to clear saved emails.' })
+    return
+  }
+  res.set('Cache-Control', 'no-store')
+  if (activeEmailScans.has(req.userId)) {
+    res.status(409).json({ error: 'Stop the running scan before clearing saved emails.' })
+    return
+  }
+  try {
+    await emailArchive.clear(req.userId)
+    res.json({ cleared: true })
+  } catch (error) {
+    console.error('Email archive clear failed:', error)
+    res.status(500).json({ error: 'Unable to clear saved emails. Check backend storage.' })
+  }
+})
+
 /** Fetch a bounded Gmail batch and return Gemini's structured analysis. */
 app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   res.set('Cache-Control', 'no-store')
@@ -262,6 +283,11 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     return
   }
 
+  if (activeEmailScans.has(userId)) {
+    res.status(409).json({ error: 'An email scan is already running. Wait for it to finish or stop it first.' })
+    return
+  }
+
   const streamProgress = req.get('accept')?.includes('application/x-ndjson') ?? false
   if (streamProgress) {
     res.set({
@@ -273,29 +299,53 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
   }
   const sendEvent = (event: object) => res.write(`${JSON.stringify(event)}\n`)
 
+  const scan = new AbortController()
+  activeEmailScans.set(userId, scan)
+  // A closed connection (tab closed, network lost) stops the scan the same way the Stop button does.
+  res.on('close', () => {
+    if (!res.writableEnded) scan.abort()
+  })
+
   try {
     const gmail = createGmailClient(refreshToken)
-    const emails = await fetchRecentEmails(gmail, maxResults)
-    // Emails already in the archive keep their saved analysis; only new ones go to Gemini.
-    const archivedById = new Map((await emailArchive.get(userId)).map((email) => [email.id, email]))
-    const newEmails = emails.filter((email) => !archivedById.has(email.id))
+    const ids = await listRecentEmailIds(gmail, maxResults)
+    // Emails already in the archive keep their saved analysis and are not downloaded again.
+    // Emails saved under an older prompt version are analyzed again so they get the current spam scoring.
+    const archivedById = new Map((await emailArchive.get(userId))
+      .filter((email) => email.analysisVersion === ANALYSIS_VERSION)
+      .map((email) => [email.id, email]))
+    const onActivity = streamProgress && req.body?.includeActivity === true
+      ? (message: string) => { sendEvent({ type: 'activity', message }) }
+      : undefined
+    const newEmails = await fetchEmailsById(
+      gmail,
+      ids.filter((id) => !archivedById.has(id)),
+      () => onActivity?.('Gmail is rate limiting requests. Waiting a few seconds, then retrying...'),
+    )
+    const newEmailsById = new Map(newEmails.map((email) => [email.id, email]))
     const analyses = newEmails.length === 0 ? [] : await analyzeEmails(
       newEmails,
       streamProgress ? (progress) => { sendEvent({ type: 'progress', ...progress }) } : undefined,
-      streamProgress && req.body?.includeActivity === true
-        ? (message) => { sendEvent({ type: 'activity', message }) }
-        : undefined,
+      onActivity,
+      scan.signal,
     )
     const analysisById = new Map(analyses.map((analysis) => [analysis.id, analysis]))
-    const analyzedEmails = emails.map((email) => {
-      const archived = archivedById.get(email.id)
-      if (archived) return archived
-      const analysis = analysisById.get(email.id)
-      if (!analysis) throw new Error('Email analysis is incomplete.')
-      return { ...email, ...analysis }
+    // A stopped scan keeps every batch that finished; unanalyzed emails are left for the next scan.
+    const stopped = scan.signal.aborted && newEmails.some((email) => !analysisById.has(email.id))
+    const analyzedEmails = ids.flatMap((id) => {
+      const archived = archivedById.get(id)
+      if (archived) return [archived]
+      const email = newEmailsById.get(id)
+      const analysis = analysisById.get(id)
+      if (!email || !analysis) {
+        if (stopped) return []
+        throw new Error('Email analysis is incomplete.')
+      }
+      return [{ ...email, ...analysis, analysisVersion: ANALYSIS_VERSION }]
     })
-    await emailArchive.merge(userId, analyzedEmails.filter((email) => !archivedById.has(email.id)))
-    const result = { emails: analyzedEmails }
+    const freshEmails = analyzedEmails.filter((email) => !archivedById.has(email.id))
+    if (freshEmails.length > 0) await emailArchive.merge(userId, freshEmails)
+    const result = { emails: analyzedEmails, ...(stopped ? { stopped: true } : {}) }
     if (streamProgress) {
       sendEvent({ type: 'result', ...result })
       res.end()
@@ -308,6 +358,8 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     if (isRevokedGrantError(error)) {
       await connectionStore.delete('gmail', userId).catch(() => undefined)
       message = 'Gmail access was revoked or expired. Reconnect Gmail in Settings.'
+    } else if (isGmailRateLimitError(error)) {
+      message = 'Gmail is rate limiting requests. Wait a minute or two, then scan again. Messages already analyzed are kept.'
     }
     if (streamProgress) {
       sendEvent({ type: 'error', error: message })
@@ -315,7 +367,17 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     } else {
       res.status(502).json({ error: message })
     }
+  } finally {
+    if (activeEmailScans.get(userId) === scan) activeEmailScans.delete(userId)
   }
+})
+
+/** Ask the signed-in user's running scan to stop after discarding its unfinished batch. */
+app.post('/api/emails/analyze/stop', requireSignedInUser, (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'no-store')
+  const scan = req.userId ? activeEmailScans.get(req.userId) : undefined
+  scan?.abort()
+  res.json({ stopping: scan !== undefined })
 })
 
 function createOAuthClient() {

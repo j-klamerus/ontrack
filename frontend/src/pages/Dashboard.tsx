@@ -12,6 +12,13 @@ import {
 } from './dashboard/types'
 import { getCalendarEvents } from '../services/calendarEvents'
 import { getCommitments } from '../services/commitments'
+import {
+  getGoogleCalendarEvents,
+  getGoogleCalendars,
+  getGoogleCalendarStatus,
+  getSelectedGoogleCalendarId,
+  resolveSelectedGoogleCalendar
+} from '../services/googleCalendar'
 import { getDashboardSuggestions } from '../services/dashboardSuggestions'
 import {
   confirmDashboardSuggestion,
@@ -28,16 +35,46 @@ import { getEventCategories } from '../constants/eventCategories'
 import '../styles/Dashboard.css'
 
 const eventPriorities: EventPriority[] = ['High', 'Medium', 'Low']
+const UPCOMING_WINDOW_DAYS = 30
+
+const toIsoDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/** Events from today through the next 30 days, including ones already started today. */
+const isWithinUpcomingWindow = (event: CalendarEvent) => {
+  const end = new Date()
+  end.setDate(end.getDate() + UPCOMING_WINDOW_DAYS)
+  return event.date >= toIsoDate(new Date()) && event.date <= toIsoDate(end)
+}
+
+/** Google events are optional: any failure falls back to On Track events only. */
+async function loadUpcomingGoogleEvents(userId: string): Promise<CalendarEvent[]> {
+  try {
+    if (!(await getGoogleCalendarStatus())) return []
+    const calendars = await getGoogleCalendars()
+    const selected = resolveSelectedGoogleCalendar(calendars, await getSelectedGoogleCalendarId(userId))
+    if (!selected) return []
+
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    const end = new Date(start)
+    end.setDate(end.getDate() + UPCOMING_WINDOW_DAYS + 1)
+    return await getGoogleCalendarEvents(selected.id, start.toISOString(), end.toISOString())
+  } catch {
+    return []
+  }
+}
 
 /** Summarizes this user's planner data and the latest Gmail scan in this app session. */
 type DashboardProps = {
   user: UserProfile
+  userId: string
   emailSummary: GmailScanSummary | null
   onViewInCalendar: (request: PlannerItemSelection) => void
   onViewInCommitments: (request: PlannerItemSelection) => void
 }
 
-function Dashboard({ user, emailSummary, onViewInCalendar, onViewInCommitments }: DashboardProps) {
+function Dashboard({ user, userId, emailSummary, onViewInCalendar, onViewInCommitments }: DashboardProps) {
   const eventCategories = getEventCategories()
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [commitments, setCommitments] = useState<Commitment[]>([])
@@ -54,10 +91,12 @@ function Dashboard({ user, emailSummary, onViewInCalendar, onViewInCommitments }
     Promise.all([
       getCommitments(),
       getCalendarEvents(),
-      getDashboardSuggestions()
+      getDashboardSuggestions(),
+      loadUpcomingGoogleEvents(userId)
     ])
-      .then(([loadedCommitments, loadedEvents, loadedSuggestions]) => {
+      .then(([loadedCommitments, localEvents, loadedSuggestions, googleEvents]) => {
         if (!isMounted) return
+        const loadedEvents = [...localEvents, ...googleEvents]
         setCommitments(loadedCommitments)
         setEvents(loadedEvents)
         setSuggestions(loadedSuggestions)
@@ -65,7 +104,7 @@ function Dashboard({ user, emailSummary, onViewInCalendar, onViewInCommitments }
           totalEmails: emailSummary?.totalEmails ?? null,
           highPriorityEmails: emailSummary?.highPriorityEmails ?? null,
           commitments: loadedCommitments.length,
-          events: loadedEvents.length
+          events: loadedEvents.filter(isWithinUpcomingWindow).length
         })
       })
       .catch((error: unknown) => {
@@ -76,7 +115,7 @@ function Dashboard({ user, emailSummary, onViewInCalendar, onViewInCommitments }
     return () => {
       isMounted = false
     }
-  }, [emailSummary])
+  }, [emailSummary, userId])
 
   const upcomingItems = useMemo(() => {
     const plannedItems = [

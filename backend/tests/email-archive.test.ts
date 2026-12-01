@@ -15,6 +15,22 @@ function email(id: number, summary = `summary-${id}`): ArchivedEmail {
   }
 }
 
+test('clear deletes only that account\'s archive file and is safe to repeat', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ontrack-email-archive-'))
+  try {
+    const archive = new EmailArchive(directory, Buffer.alloc(32, 1))
+    await archive.merge('user-one', [email(1)])
+    await archive.merge('user-two', [email(2)])
+    await archive.clear('user-one')
+    await archive.clear('user-one')
+    assert.deepEqual(await archive.get('user-one'), [])
+    assert.equal((await readdir(directory)).length, 1)
+    assert.deepEqual((await archive.get('user-two')).map((item) => item.id), ['2'])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('archives encrypted results per account, updates duplicates and keeps the newest 100', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ontrack-email-archive-'))
   try {

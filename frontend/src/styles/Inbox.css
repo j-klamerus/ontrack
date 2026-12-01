@@ -64,6 +64,7 @@ body:has(.inbox-page)::-webkit-scrollbar {
 }
 
 .gmail-analysis-toolbar > div { display: grid; gap: 4px; }
+.gmail-analysis-toolbar > .gmail-analysis-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gmail-analysis-toolbar span { color: #64748b; font-size: 13px; }
 .gmail-analysis-error { color: #b42318; }
 .gmail-analysis-status { color: #166534; font-size: 13px; }

@@ -32,7 +32,7 @@ import {
   signalOptions,
   type EmailSort,
 } from './inbox/types'
-import { analyzeGmail, getSavedGmailAnalyses, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
+import { analyzeGmail, clearSavedGmailAnalyses, getSavedGmailAnalyses, stopGmailAnalysis, summarizeGmailAnalyses, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
 import { getEmailScanLimit, MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from '../services/emailScanLimit'
 import { saveGmailCommitmentSuggestions } from '../services/gmailCommitmentSuggestions'
 
@@ -44,6 +44,9 @@ type InboxProps = {
 // Ignore optional/custom rule labels when converting backend labels to baseline categories.
 const isEmailSignal = (label: string): label is EmailSignal =>
   signalOptions.some((signal) => signal === label)
+
+// Gemini spam scores at or above this are flagged as "Spam detected" without needing a rule scan.
+const GEMINI_SPAM_THRESHOLD = 0.7
 
 const prioritySortOrder: Record<EmailPriority, number> = {
   High: 0,
@@ -75,6 +78,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   const { searchTerm, activeFilter, priorityFilter, signalFilter, selectedId } = viewState
   const [gmailAnalyses, setGmailAnalyses] = useState<GmailAnalysis[] | null>(null)
   const [isAnalyzingGmail, setIsAnalyzingGmail] = useState(false)
+  const [isStoppingGmail, setIsStoppingGmail] = useState(false)
+  const [isClearingGmail, setIsClearingGmail] = useState(false)
   const [gmailProgress, setGmailProgress] = useState<GmailAnalysisProgress | null>(null)
   const [gmailActivity, setGmailActivity] = useState<string | null>(null)
   const [gmailAnalysisError, setGmailAnalysisError] = useState<string | null>(null)
@@ -294,7 +299,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         priority: hasCategoryPriorityResults
           ? evaluation?.priority ?? null
           : useGeminiAnalysis ? email.priority : null,
-        spamDetected: ruleEvaluations === null ? false : evaluation?.spamDetected ?? false,
+        spamDetected: (ruleEvaluations !== null && (evaluation?.spamDetected ?? false)) ||
+          (email.gmailAnalysis?.spamLikelihood ?? 0) >= GEMINI_SPAM_THRESHOLD,
         signals: useGeminiAnalysis ? email.signals : signals
       }
     }),
@@ -560,23 +566,53 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
     setReplyError(null)
   }
 
+  const handleClearGmail = async () => {
+    if (!window.confirm('Delete all analyzed emails from this app and the encrypted backend storage? Your Gmail account is not changed. You can scan again later.')) return
+    setIsClearingGmail(true)
+    setGmailAnalysisError(null)
+    try {
+      await clearSavedGmailAnalyses()
+      setEmails([])
+      setGmailAnalyses(null)
+      setRuleEvaluations(null)
+      setClassificationCleared(false)
+      setScanSignature(null)
+      setViewState((current) => ({ ...current, selectedId: null }))
+      setGmailPlannerMessage('All saved emails were deleted.')
+      onGmailScanComplete({ totalEmails: 0, highPriorityEmails: 0 })
+    } catch (error) {
+      setGmailAnalysisError(error instanceof Error ? error.message : 'Unable to clear saved emails.')
+    } finally {
+      setIsClearingGmail(false)
+    }
+  }
+
+  const handleStopGmail = async () => {
+    setIsStoppingGmail(true)
+    try {
+      await stopGmailAnalysis()
+    } catch (error) {
+      setIsStoppingGmail(false)
+      setGmailAnalysisError(error instanceof Error ? error.message : 'Unable to stop the scan.')
+    }
+  }
+
   const handleAnalyzeGmail = async () => {
     setIsAnalyzingGmail(true)
+    setIsStoppingGmail(false)
     setGmailProgress(null)
     setGmailActivity(null)
     setGmailAnalysisError(null)
     setGmailPlannerMessage(null)
+    let wasStopped = false
     try {
       const analyses = await analyzeGmail(getEmailScanLimit(), (progress) => {
         setGmailProgress(progress)
         setGmailActivity(null)
-      }, setGmailActivity)
+      }, setGmailActivity, () => { wasStopped = true })
       const savedAnalyses = await getSavedGmailAnalyses()
       const liveEmails = toStudentEmails(savedAnalyses)
-      onGmailScanComplete({
-        totalEmails: analyses.length,
-        highPriorityEmails: analyses.filter((analysis) => analysis.priority === 'High').length
-      })
+      onGmailScanComplete(summarizeGmailAnalyses(savedAnalyses))
       let plannerMessage: string
       let plannerError: string | null = null
       try {
@@ -608,12 +644,15 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       setScanPersistenceError(null)
       setViewState(nextViewState)
       setViewPersistenceError(null)
-      setGmailPlannerMessage(plannerMessage || null)
+      setGmailPlannerMessage(wasStopped
+        ? `Scan stopped. Emails from completed batches were saved. ${plannerMessage}`.trim()
+        : plannerMessage || null)
       if (plannerError) setGmailAnalysisError(plannerError)
     } catch (error) {
       setGmailAnalysisError(error instanceof Error ? error.message : 'Unable to analyze Gmail messages.')
     } finally {
       setIsAnalyzingGmail(false)
+      setIsStoppingGmail(false)
       setGmailProgress(null)
       setGmailActivity(null)
     }
@@ -642,9 +681,21 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
               : `Showing ${emails.length} saved Gmail messages. The newest 100 analyzed messages are stored encrypted on this backend.`}
           </span>
         </div>
-        <button type="button" className="action-button" onClick={handleAnalyzeGmail} disabled={isAnalyzingGmail}>
-          {isAnalyzingGmail ? 'Fetching and analyzing...' : gmailAnalyses === null ? 'Analyze Gmail' : 'Refresh Gmail'}
-        </button>
+        <div className="gmail-analysis-actions">
+          {isAnalyzingGmail && (
+            <button type="button" className="action-button" onClick={handleStopGmail} disabled={isStoppingGmail}>
+              {isStoppingGmail ? 'Stopping...' : 'Stop'}
+            </button>
+          )}
+          {emails.length > 0 && !isAnalyzingGmail && (
+            <button type="button" className="action-button" onClick={handleClearGmail} disabled={isClearingGmail}>
+              {isClearingGmail ? 'Clearing...' : 'Clear saved emails'}
+            </button>
+          )}
+          <button type="button" className="action-button" onClick={handleAnalyzeGmail} disabled={isAnalyzingGmail || isClearingGmail}>
+            {isAnalyzingGmail ? 'Fetching and analyzing...' : gmailAnalyses === null ? 'Analyze Gmail' : 'Refresh Gmail'}
+          </button>
+        </div>
       </div>
       {isAnalyzingGmail && (
         <div className="gmail-analysis-progress">

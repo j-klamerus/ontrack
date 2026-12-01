@@ -54,31 +54,87 @@ function stripHtml(html: string): string {
     .trim()
 }
 
-/** List message IDs, fetch details, and normalize Gmail MIME data for downstream analysis. */
-export async function fetchRecentEmails(
-  gmail: gmail_v1.Gmail,
-  maxResults: number,
-): Promise<EmailForAnalysis[]> {
-  const listed = await gmail.users.messages.list({ userId: 'me', maxResults, q: 'in:anywhere -in:trash' })
-  const ids = (listed.data.messages ?? []).flatMap((message) => message.id ? [message.id] : [])
+const FETCH_CONCURRENCY = 10
+const RETRY_DELAYS_MS = [2000, 5000, 10000]
 
-  return Promise.all(ids.map(async (id) => {
-    const response = await gmail.users.messages.get({ userId: 'me', id, format: 'full' })
-    const message = response.data
-    const headers = message.payload?.headers ?? []
-    const header = (name: string) =>
-      headers.find((item) => item.name?.toLowerCase() === name.toLowerCase())?.value ?? ''
-    const bodyParts = findBody(message.payload)
-    const body = bodyParts.plain || stripHtml(bodyParts.html)
-
-    return {
-      id,
-      threadId: message.threadId ?? null,
-      sender: header('From') || '(unknown sender)',
-      subject: header('Subject') || '(no subject)',
-      receivedAt: header('Date') || null,
-      read: !(message.labelIds ?? []).includes('UNREAD'),
-      body: body.slice(0, MAX_BODY_CHARACTERS),
-    }
-  }))
+/** True for Gmail per-user or project quota/rate-limit rejections (HTTP 429, or 403 with a rate-limit reason). */
+export function isGmailRateLimitError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as { code?: unknown; status?: unknown; message?: unknown; errors?: unknown; response?: { status?: unknown } }
+  const status = Number(candidate.status ?? candidate.code ?? candidate.response?.status)
+  if (status === 429) return true
+  if (status !== 403) return false
+  const reasons = Array.isArray(candidate.errors)
+    ? candidate.errors.map((item) => (item as { reason?: unknown })?.reason)
+    : []
+  return reasons.some((reason) => typeof reason === 'string' && /ratelimit|quota/i.test(reason)) ||
+    (typeof candidate.message === 'string' && /quota exceeded|rate limit/i.test(candidate.message))
 }
+
+function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve() }, milliseconds)
+    const onAbort = () => { clearTimeout(timer); reject(signal?.reason) }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** List the newest message IDs without downloading any message content. */
+export async function listRecentEmailIds(gmail: gmail_v1.Gmail, maxResults: number): Promise<string[]> {
+  const listed = await gmail.users.messages.list({ userId: 'me', maxResults, q: 'in:anywhere -in:trash' })
+  return (listed.data.messages ?? []).flatMap((message) => message.id ? [message.id] : [])
+}
+
+async function fetchEmail(gmail: gmail_v1.Gmail, id: string, onRetry?: () => void): Promise<EmailForAnalysis> {
+  let response
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      response = await gmail.users.messages.get({ userId: 'me', id, format: 'full' })
+      break
+    } catch (error) {
+      if (!isGmailRateLimitError(error) || attempt >= RETRY_DELAYS_MS.length) throw error
+      onRetry?.()
+      await wait(RETRY_DELAYS_MS[attempt])
+    }
+  }
+  const message = response.data
+  const headers = message.payload?.headers ?? []
+  const header = (name: string) =>
+    headers.find((item) => item.name?.toLowerCase() === name.toLowerCase())?.value ?? ''
+  const bodyParts = findBody(message.payload)
+  const body = bodyParts.plain || stripHtml(bodyParts.html)
+
+  return {
+    id,
+    threadId: message.threadId ?? null,
+    sender: header('From') || '(unknown sender)',
+    subject: header('Subject') || '(no subject)',
+    receivedAt: header('Date') || null,
+    read: !(message.labelIds ?? []).includes('UNREAD'),
+    body: body.slice(0, MAX_BODY_CHARACTERS),
+  }
+}
+
+/**
+ * Download the given messages a few at a time (Gmail throttles bursts), retrying rate-limited
+ * requests with a short backoff. Results keep the order of `ids`.
+ */
+export async function fetchEmailsById(
+  gmail: gmail_v1.Gmail,
+  ids: string[],
+  onRetry?: () => void,
+): Promise<EmailForAnalysis[]> {
+  const results: EmailForAnalysis[] = new Array(ids.length)
+  let next = 0
+  const worker = async () => {
+    while (next < ids.length) {
+      const index = next
+      next += 1
+      results[index] = await fetchEmail(gmail, ids[index], onRetry)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(FETCH_CONCURRENCY, ids.length) }, worker))
+  return results
+}
+

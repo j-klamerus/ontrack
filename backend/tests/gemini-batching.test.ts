@@ -431,3 +431,38 @@ test('falls back after 503 retries, but not for invalid keys or an absent fallba
     else process.env.GEMINI_BATCH_SIZE = originalBatchSize
   }
 })
+
+test('repairs minor schema drift and neutralizes an email Gemini cannot analyze', async () => {
+  const originalFetch = globalThis.fetch
+  const saved = { key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL, batch: process.env.GEMINI_BATCH_SIZE }
+  process.env.GEMINI_API_KEY = 'test-key'
+  process.env.GEMINI_MODEL = 'test-model'
+  process.env.GEMINI_BATCH_SIZE = '2'
+  const good = { summary: 'ok', priority: 'Low', important: false, spamLikelihood: 0, signals: ['General'], commitments: [] }
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    // First call: "a" has drifted values (repairable); "b" is unusable. Retry for "b" is unusable too.
+    const items = calls === 1
+      ? [{ id: 'a', ...good, summary: 'x'.repeat(2000), spamLikelihood: 1.4, signals: ['Bogus'], commitments: [{ title: 't'.repeat(500), dueAt: '', confidence: 2 }] }, { id: 'b', summary: 5 }]
+      : [{ id: 'b', summary: 5 }]
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(items) }] }, finishReason: 'STOP' }] })
+  }
+  try {
+    const emails = ['a', 'b'].map((id) => ({ id, threadId: null, sender: 's', subject: id, receivedAt: null, read: false, body: 'x' }))
+    const [a, b] = await analyzeEmails(emails)
+    assert.equal(a.summary.length, 1200)
+    assert.equal(a.spamLikelihood, 1)
+    assert.deepEqual(a.signals, ['General'])
+    assert.equal(a.commitments[0].title.length, 240)
+    assert.equal(a.commitments[0].confidence, 1)
+    assert.equal(b.id, 'b')
+    assert.equal(b.priority, 'Low')
+  } finally {
+    globalThis.fetch = originalFetch
+    for (const [name, value] of [['GEMINI_API_KEY', saved.key], ['GEMINI_MODEL', saved.model], ['GEMINI_BATCH_SIZE', saved.batch]] as const) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
+})

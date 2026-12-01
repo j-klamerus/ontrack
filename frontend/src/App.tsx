@@ -22,6 +22,7 @@ import { clearSetupResume, readSetupResume, type SetupStep } from './services/se
 import { getDashboardSuggestions } from './services/dashboardSuggestions'
 import { getUserProfile, SETTINGS_STORAGE_KEY } from './services/user'
 import { getUserDataItem } from './services/userData'
+import { getSavedGmailAnalyses, summarizeGmailAnalyses } from './services/gmailAnalysis'
 import type { GmailScanSummary } from './types/gmailScanSummary'
 import {
   getPlannerPageChanges,
@@ -109,6 +110,21 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
   useEffect(() => {
     clearSetupResume()
   }, [])
+
+  // Dashboard counts come from the saved inbox, so they are correct before the Inbox page is opened.
+  useEffect(() => {
+    let isMounted = true
+    getSavedGmailAnalyses()
+      .then((analyses) => {
+        if (!isMounted) return
+        setScannedGmailSummary({
+          userId: user.id,
+          summary: summarizeGmailAnalyses(analyses)
+        })
+      })
+      .catch(() => undefined)
+    return () => { isMounted = false }
+  }, [user.id])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -229,6 +245,7 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     Dashboard: (
       <Dashboard
         user={profile}
+        userId={user.id}
         emailSummary={currentUserGmailSummary}
         onViewInCalendar={handleViewInCalendar}
         onViewInCommitments={handleViewInCommitments}

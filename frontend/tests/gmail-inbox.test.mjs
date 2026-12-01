@@ -149,6 +149,20 @@ test('live Gmail analyses map into stable, displayable Inbox messages', async ()
   }
 })
 
+test('summarizes saved inbox emails for the dashboard counts', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { summarizeGmailAnalyses } = await server.ssrLoadModule('/src/services/gmailAnalysis.ts')
+    assert.deepEqual(summarizeGmailAnalyses([]), { totalEmails: 0, highPriorityEmails: 0 })
+    assert.deepEqual(
+      summarizeGmailAnalyses([{ priority: 'High' }, { priority: 'Low' }, { priority: 'High' }]),
+      { totalEmails: 3, highPriorityEmails: 2 }
+    )
+  } finally {
+    await server.close()
+  }
+})
+
 test('reads chunked Gmail progress, results, and errors without losing UTF-8 data', async () => {
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
   try {
@@ -202,6 +216,16 @@ test('reads chunked Gmail progress, results, and errors without losing UTF-8 dat
       'Gemini is busy. Retrying request (1 of 2)...',
       'Switching to fallback model test-model...'
     ])
+
+    let stoppedCalls = 0
+    const stoppedResult = await readGmailAnalysisStream(
+      responseFor(JSON.stringify({ type: 'result', stopped: true, emails: [email] }) + '\n'),
+      () => {}, undefined, () => { stoppedCalls += 1 }
+    )
+    assert.deepEqual(stoppedResult, [email])
+    assert.equal(stoppedCalls, 1)
+    await readGmailAnalysisStream(responseFor(JSON.stringify({ type: 'result', emails: [email] }) + '\n'), () => {}, undefined, () => { stoppedCalls += 1 })
+    assert.equal(stoppedCalls, 1)
 
     await assert.rejects(
       readGmailAnalysisStream(responseFor('{"type":"error","error":"Try again later"}\n'), () => {}),

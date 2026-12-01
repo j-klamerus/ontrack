@@ -1,6 +1,7 @@
 import { getSupabaseClient } from './supabase'
 import { MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from './emailScanLimit'
 import type { EmailSignal, StudentEmail } from '../types/email'
+import type { GmailScanSummary } from '../types/gmailScanSummary'
 
 export type GmailAnalysis = {
   id: string
@@ -71,6 +72,14 @@ export async function startGmailConnection(): Promise<string> {
   return body.authorizationUrl
 }
 
+/** Dashboard counts for the emails currently saved in the inbox. */
+export function summarizeGmailAnalyses(analyses: GmailAnalysis[]): GmailScanSummary {
+  return {
+    totalEmails: analyses.length,
+    highPriorityEmails: analyses.filter((analysis) => analysis.priority === 'High').length
+  }
+}
+
 export async function getSavedGmailAnalyses(): Promise<GmailAnalysis[]> {
   const body = await readApiJson(await authenticatedFetch('/api/emails/archive'))
   if (!Array.isArray(body.emails) || !body.emails.every(isGmailAnalysis)) {
@@ -79,10 +88,21 @@ export async function getSavedGmailAnalyses(): Promise<GmailAnalysis[]> {
   return body.emails
 }
 
+/** Permanently delete this user's saved, encrypted email analyses from the backend. */
+export async function clearSavedGmailAnalyses(): Promise<void> {
+  await readApiJson(await authenticatedFetch('/api/emails/archive', { method: 'DELETE' }))
+}
+
+/** Ask the backend to stop this user's running scan; it keeps the batches already finished. */
+export async function stopGmailAnalysis(): Promise<void> {
+  await readApiJson(await authenticatedFetch('/api/emails/analyze/stop', { method: 'POST' }))
+}
+
 export async function analyzeGmail(
   maxResults = 20,
   onProgress?: (progress: GmailAnalysisProgress) => void,
   onActivity?: (message: string) => void,
+  onStopped?: () => void,
 ): Promise<GmailAnalysis[]> {
   if (!Number.isInteger(maxResults) || maxResults < MIN_EMAIL_SCAN_LIMIT || maxResults > MAX_EMAIL_SCAN_LIMIT) {
     throw new Error(`Email scan limit must be a whole number from ${MIN_EMAIL_SCAN_LIMIT} to ${MAX_EMAIL_SCAN_LIMIT}.`)
@@ -95,9 +115,10 @@ export async function analyzeGmail(
   })
 
   if (response.ok && onProgress && response.headers.get('content-type')?.includes('application/x-ndjson')) {
-    return readGmailAnalysisStream(response, onProgress, onActivity)
+    return readGmailAnalysisStream(response, onProgress, onActivity, onStopped)
   }
   const body = await readApiJson(response)
+  if (body.stopped === true) onStopped?.()
 
   if (!Array.isArray(body.emails) || !body.emails.every(isGmailAnalysis)) {
     throw new Error('The email analysis response was invalid.')
@@ -109,6 +130,7 @@ export async function readGmailAnalysisStream(
   response: Response,
   onProgress: (progress: GmailAnalysisProgress) => void,
   onActivity?: (message: string) => void,
+  onStopped?: () => void,
 ): Promise<GmailAnalysis[]> {
   if (!response.body) throw new Error('The email analysis stream was unavailable.')
 
@@ -145,6 +167,7 @@ export async function readGmailAnalysisStream(
     }
     if (event.type === 'result' && Array.isArray(event.emails) && event.emails.every(isGmailAnalysis)) {
       result = event.emails
+      if (event.stopped === true) onStopped?.()
       return
     }
     throw new Error('The email analysis stream contained invalid data.')

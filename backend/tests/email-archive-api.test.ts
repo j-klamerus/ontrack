@@ -28,7 +28,7 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
   const key = await resolveConnectionStoreKey(join(directory, '.ontrack-data', 'connections'), '')
   await new ConnectionTokenStore(join(directory, '.ontrack-data', 'connections'), key).set('gmail', 'user-one', 'test-refresh')
   await new EmailArchive(join(directory, '.ontrack-data', 'email-archive'), key).merge('user-one', [{
-    id: 'one', threadId: null, sender: 'sender@example.test', subject: 'private',
+    id: 'message-0', threadId: null, sender: 'sender@example.test', subject: 'private',
     receivedAt: '2026-01-01T00:00:00Z', read: false, body: 'private body',
     summary: 'summary', priority: 'High', important: true, spamLikelihood: 0,
     signals: ['General'], commitments: []
@@ -99,7 +99,7 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
     assert.equal(((await first.json()) as { emails: { body: string }[] }).emails[0]?.body, 'private body')
     await stop()
     await start()
-    assert.equal(((await (await request('user-one')).json()) as { emails: { id: string }[] }).emails[0]?.id, 'one')
+    assert.equal(((await (await request('user-one')).json()) as { emails: { id: string }[] }).emails[0]?.id, 'message-0')
 
     const scan = (maxResults: number) => fetch(`http://127.0.0.1:${port}/api/emails/analyze`, {
       method: 'POST',
@@ -121,10 +121,40 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
     assert.equal(events.at(-1)?.type, 'result')
     assert.equal(events.at(-1)?.emails?.length, 100)
     assert.equal(((await (await request('user-one')).json()) as { emails: { id: string }[] }).emails.length, 100)
+    const saved = ((await (await request('user-one')).json()) as { emails: { id: string; summary: string; analysisVersion?: number }[] }).emails
+    // The seeded message had no analysisVersion, so it was analyzed again rather than reused.
+    assert.equal(saved.find((email) => email.id === 'message-0')?.summary, 'Test summary')
+    assert.ok(saved.every((email) => email.analysisVersion === 2))
     const rescan = (await (await scan(100)).text()).trim().split('\n').map((line) => JSON.parse(line) as { type: string; emails?: unknown[] })
     assert.equal(rescan.filter((event) => event.type === 'progress').length, 0)
     assert.equal(rescan.at(-1)?.emails?.length, 100)
     assert.deepEqual(await (await request('user-two')).json(), { emails: [] })
+
+    // Stop mid-scan: batch 1 completes, batch 2 hangs until the stop aborts it.
+    const stopRequest = () => fetch(`http://127.0.0.1:${port}/api/emails/analyze/stop`, {
+      method: 'POST', headers: { Authorization: 'Bearer user-one' }
+    })
+    assert.deepEqual(await (await stopRequest()).json(), { stopping: false })
+    const slow = await scan(30)
+    assert.equal(slow.status, 200)
+    const reader = slow.body!.getReader()
+    const decoder = new TextDecoder()
+    let streamed = ''
+    while (!streamed.includes('"completed":1')) {
+      const { value, done } = await reader.read()
+      assert.equal(done, false)
+      streamed += decoder.decode(value, { stream: true })
+    }
+    assert.equal((await scan(30)).status, 409)
+    assert.deepEqual(await (await stopRequest()).json(), { stopping: true })
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      streamed += decoder.decode(chunk.value, { stream: true })
+    }
+    const stoppedResult = JSON.parse(streamed.trim().split('\n').at(-1)!) as { type: string; stopped?: boolean; emails: { id: string }[] }
+    assert.equal(stoppedResult.type, 'result')
+    assert.equal(stoppedResult.stopped, true)
+    assert.deepEqual(stoppedResult.emails.map((email) => email.id), Array.from({ length: 10 }, (_, index) => `slow-${index}`))
+    assert.deepEqual(await (await stopRequest()).json(), { stopping: false })
   } finally {
     await stop()
     await new Promise<void>((done, fail) => authServer.close((error) => error ? fail(error) : done()))

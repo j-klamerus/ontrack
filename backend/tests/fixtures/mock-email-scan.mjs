@@ -8,7 +8,8 @@ google.gmail = () => ({
   users: {
     messages: {
       list: async ({ maxResults }) => ({
-        data: { messages: Array.from({ length: maxResults }, (_, index) => ({ id: `message-${index}` })) }
+        // A 30-email scan uses ids whose second Gemini batch hangs until aborted (see the fetch mock).
+        data: { messages: Array.from({ length: maxResults }, (_, index) => ({ id: `${maxResults === 30 ? 'slow' : 'message'}-${index}` })) }
       }),
       get: async ({ id }) => ({
         data: {
@@ -36,6 +37,13 @@ globalThis.fetch = async (input, init) => {
   }
   const prompt = JSON.parse(init.body).contents[0].parts[0].text
   const emails = JSON.parse(prompt.split('Email data (JSON):\n')[1])
+  if (emails.some(({ id }) => /^slow-(1\d|2\d)$/.test(id))) {
+    await new Promise((_, reject) => {
+      const abort = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      if (init.signal?.aborted) abort()
+      init.signal?.addEventListener('abort', abort)
+    })
+  }
   const analyses = emails.map(({ id }) => ({
     id, summary: 'Test summary', priority: 'Low', important: false,
     spamLikelihood: 0, signals: ['General'], commitments: []
