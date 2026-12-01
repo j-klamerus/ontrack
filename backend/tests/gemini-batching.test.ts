@@ -9,6 +9,7 @@ test('uses the default batch size when blank and retries temporary unavailabilit
   const originalBatchSize = process.env.GEMINI_BATCH_SIZE
   const batchSizes: number[] = []
   const progress: Array<{ completed: number; total: number }> = []
+  const activity: string[] = []
   let failOnce = true
   process.env.GEMINI_API_KEY = 'test-key'
   process.env.GEMINI_MODEL = 'test-model'
@@ -51,11 +52,12 @@ test('uses the default batch size when blank and retries temporary unavailabilit
       body: 'Test body'
     }))
 
-    const analyses = await analyzeEmails(emails, (event) => progress.push(event))
+    const analyses = await analyzeEmails(emails, (event) => progress.push(event), (message) => activity.push(message))
 
     assert.deepEqual(batchSizes, [10, 10, 10, 10, 10, 10])
     assert.equal(analyses.length, 50)
     assert.deepEqual(progress, Array.from({ length: 6 }, (_, completed) => ({ completed, total: 5 })))
+    assert.deepEqual(activity, ['Gemini is busy. Retrying request (1 of 2)...'])
   } finally {
     globalThis.fetch = originalFetch
     if (originalApiKey === undefined) delete process.env.GEMINI_API_KEY
@@ -268,6 +270,7 @@ test('switches to the fallback for the rest of the scan, including split and omi
   const originalFallback = process.env.GEMINI_FALLBACK_MODEL
   const originalBatchSize = process.env.GEMINI_BATCH_SIZE
   const requests: Array<{ model: string; ids: string[] }> = []
+  const activity: string[] = []
   let omitted = false
   process.env.GEMINI_API_KEY = 'test-key'
   process.env.GEMINI_MODEL = 'primary-model'
@@ -321,7 +324,7 @@ test('switches to the fallback for the rest of the scan, including split and omi
       read: false,
       body: 'Test'
     }))
-    const analyses = await analyzeEmails(emails)
+    const analyses = await analyzeEmails(emails, undefined, (message) => activity.push(message))
     assert.deepEqual(requests, [
       { model: 'primary', ids: ['message-0', 'message-1'] },
       { model: 'fallback', ids: ['message-0', 'message-1'] },
@@ -331,6 +334,11 @@ test('switches to the fallback for the rest of the scan, including split and omi
       { model: 'fallback', ids: ['message-2'] }
     ])
     assert.deepEqual(analyses.map(({ id }) => id), emails.map(({ id }) => id))
+    assert.deepEqual(activity, [
+      'Gemini reached a rate or quota limit. Switching to fallback model fallback-model...',
+      'Gemini returned an incomplete or invalid response. Retrying in groups of 1 and 1 emails...',
+      'Gemini omitted an email. Retrying that email individually...'
+    ])
   } finally {
     globalThis.fetch = originalFetch
     console.warn = originalWarn

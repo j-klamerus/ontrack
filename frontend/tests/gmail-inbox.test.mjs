@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 test('live Gmail analyses map into stable, displayable Inbox messages', async () => {
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
@@ -92,14 +94,18 @@ test('reads chunked Gmail progress, results, and errors without losing UTF-8 dat
     }
     const events = [
       { type: 'progress', completed: 0, total: 2 },
+      { type: 'activity', message: 'Gemini is busy. Retrying request (1 of 2)...' },
+      { type: 'activity', message: 'Switching to fallback model test-model...' },
       { type: 'progress', completed: 1, total: 2 },
       { type: 'progress', completed: 2, total: 2 },
       { type: 'result', emails: [email] }
     ]
     const progress = []
+    const activity = []
     const result = await readGmailAnalysisStream(
       responseFor(events.map((event) => JSON.stringify(event)).join('\n') + '\n'),
-      (event) => progress.push(event)
+      (event) => progress.push(event),
+      (message) => activity.push(message)
     )
     assert.deepEqual(progress, [
       { completed: 0, total: 2 },
@@ -107,6 +113,10 @@ test('reads chunked Gmail progress, results, and errors without losing UTF-8 dat
       { completed: 2, total: 2 }
     ])
     assert.deepEqual(result, [email])
+    assert.deepEqual(activity, [
+      'Gemini is busy. Retrying request (1 of 2)...',
+      'Switching to fallback model test-model...'
+    ])
 
     await assert.rejects(
       readGmailAnalysisStream(responseFor('{"type":"error","error":"Try again later"}\n'), () => {}),
@@ -120,6 +130,61 @@ test('reads chunked Gmail progress, results, and errors without losing UTF-8 dat
       readGmailAnalysisStream(responseFor('{"type":"progress","completed":3,"total":2}\n'), () => {}),
       /invalid data/
     )
+  } finally {
+    await server.close()
+  }
+})
+
+test('shows mark-all-read for live Gmail and disables it when nothing is unread', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { default: EmailListPanel } = await server.ssrLoadModule('/src/pages/inbox/EmailListPanel.tsx')
+    const noOp = () => {}
+    const props = {
+      emails: [{ id: 1, read: false }],
+      filteredEmails: [],
+      emailGroups: [],
+      labelsByEmailId: new Map(),
+      selectedId: null,
+      searchTerm: '',
+      activeFilter: 'All',
+      priorityFilter: 'All',
+      signalFilter: 'All',
+      sortBy: 'category',
+      isScanned: false,
+      hasScanResults: false,
+      classificationCleared: false,
+      isScanning: false,
+      scanError: null,
+      sortError: null,
+      persistenceError: null,
+      hasActiveSearchFilters: false,
+      isLiveGmail: true,
+      onSelectEmail: noOp,
+      onSearchChange: noOp,
+      onFilterChange: noOp,
+      onPriorityChange: noOp,
+      onSignalChange: noOp,
+      onSortChange: noOp,
+      onClearCategoriesAndPriorities: noOp,
+      onClearFilters: noOp,
+      onMarkAllRead: noOp,
+      onScanEmails: noOp
+    }
+    const buttonFor = (html) => {
+      const match = html.match(/<button[^>]*class="action-button mark-all-read-button"[^>]*>[\s\S]*?<\/button>/)
+      assert.ok(match, 'Mark all read button must be shown')
+      return match[0]
+    }
+    const unreadHtml = renderToStaticMarkup(createElement(EmailListPanel, props))
+    assert.doesNotMatch(buttonFor(unreadHtml), /\sdisabled/)
+    assert.match(unreadHtml, /Read status changes are temporary in On Track and do not update Gmail/)
+
+    const readHtml = renderToStaticMarkup(createElement(EmailListPanel, {
+      ...props,
+      emails: [{ id: 1, read: true }]
+    }))
+    assert.match(buttonFor(readHtml), /\sdisabled/)
   } finally {
     await server.close()
   }

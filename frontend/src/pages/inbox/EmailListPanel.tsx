@@ -104,17 +104,15 @@ function EmailListPanel({
                 Clear categories &amp; priorities
               </button>
             )}
-            {!isLiveGmail && (
-              <button
-                type="button"
-                className="action-button mark-all-read-button"
-                onClick={onMarkAllRead}
-                disabled={!emails.some((email) => !email.read)}
-              >
-                <CheckCheck size={15} strokeWidth={2.2} />
-                Mark all read
-              </button>
-            )}
+            <button
+              type="button"
+              className="action-button mark-all-read-button"
+              onClick={onMarkAllRead}
+              disabled={!emails.some((email) => !email.read)}
+            >
+              <CheckCheck size={15} strokeWidth={2.2} />
+              Mark all read
+            </button>
           </div>
         </div>
         {scanError && <p className="inbox-scan-error" role="alert">{scanError}</p>}
@@ -125,6 +123,9 @@ function EmailListPanel({
         )}
         {emails.length > 0 && !hasScanResults && !scanError && (
           <p className="inbox-scan-note">Categories, tags, priorities, and spam matches are added when you scan emails.</p>
+        )}
+        {isLiveGmail && emails.length > 0 && (
+          <p className="inbox-scan-note">Read status changes are temporary in On Track and do not update Gmail.</p>
         )}
 
         <label className="inbox-search-field" htmlFor="inbox-search">

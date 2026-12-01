@@ -105,7 +105,12 @@ function validateAnalyses(value: unknown, sourceIds: Set<string>): EmailAnalysis
 }
 
 /** Call Gemini and parse its JSON response. */
-async function requestGemini(emails: EmailForAnalysis[], apiKey: string, model: string): Promise<unknown> {
+async function requestGemini(
+  emails: EmailForAnalysis[],
+  apiKey: string,
+  model: string,
+  onActivity?: (message: string) => void,
+): Promise<unknown> {
   const promptEmails = emails.map(({ id, threadId, sender, subject, receivedAt, body }) => ({
     id,
     threadId,
@@ -149,6 +154,7 @@ ${JSON.stringify(promptEmails)}`
   for (let attempt = 0; attempt <= 2; attempt += 1) {
     response = await fetch(url, request)
     if (response.status !== 503 || attempt === 2) break
+    onActivity?.(`Gemini is busy. Retrying request (${attempt + 1} of 2)...`)
     await response.arrayBuffer()
     await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)))
   }
@@ -228,9 +234,10 @@ async function requestWithFallback(
   emails: EmailForAnalysis[],
   apiKey: string,
   models: ModelSelection,
+  onActivity?: (message: string) => void,
 ): Promise<unknown> {
   try {
-    return await requestGemini(emails, apiKey, models.current)
+    return await requestGemini(emails, apiKey, models.current, onActivity)
   } catch (error) {
     if (error instanceof GeminiAvailabilityError && models.usingFallback) {
       throw new GeminiAvailabilityError(`Primary and fallback Gemini models could not complete the scan. ${error.message}`, error.status)
@@ -239,17 +246,24 @@ async function requestWithFallback(
       throw error
     }
     console.warn('Gemini unavailable; switching to fallback model for this scan:', { status: error.status })
+    const reason = error.status === 429 ? 'Gemini reached a rate or quota limit' : 'Gemini is busy'
+    onActivity?.(`${reason}. Switching to fallback model ${models.fallback}...`)
     models.current = models.fallback
     models.fallback = undefined
     models.usingFallback = true
-    return requestWithFallback(emails, apiKey, models)
+    return requestWithFallback(emails, apiKey, models, onActivity)
   }
 }
 
-async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, models: ModelSelection): Promise<EmailAnalysis[]> {
+async function analyzeBatch(
+  emails: EmailForAnalysis[],
+  apiKey: string,
+  models: ModelSelection,
+  onActivity?: (message: string) => void,
+): Promise<EmailAnalysis[]> {
   let response: unknown
   try {
-    response = await requestWithFallback(emails, apiKey, models)
+    response = await requestWithFallback(emails, apiKey, models, onActivity)
   } catch (error) {
     if (!(error instanceof RetryableGeminiResponseError) || emails.length <= 1) throw error
     const midpoint = Math.floor(emails.length / 2)
@@ -257,8 +271,9 @@ async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, models: 
       originalBatchSize: emails.length,
       batchSizes: [midpoint, emails.length - midpoint],
     })
-    const first = await analyzeBatch(emails.slice(0, midpoint), apiKey, models)
-    const second = await analyzeBatch(emails.slice(midpoint), apiKey, models)
+    onActivity?.(`Gemini returned an incomplete or invalid response. Retrying in groups of ${midpoint} and ${emails.length - midpoint} emails...`)
+    const first = await analyzeBatch(emails.slice(0, midpoint), apiKey, models, onActivity)
+    const second = await analyzeBatch(emails.slice(midpoint), apiKey, models, onActivity)
     return [...first, ...second]
   }
 
@@ -269,7 +284,8 @@ async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, models: 
 
   // Retry omitted messages individually so one difficult message cannot discard valid results.
   for (const email of missingEmails) {
-    const [retry] = validateAnalyses(await requestWithFallback([email], apiKey, models), new Set([email.id]))
+    onActivity?.('Gemini omitted an email. Retrying that email individually...')
+    const [retry] = validateAnalyses(await requestWithFallback([email], apiKey, models, onActivity), new Set([email.id]))
     if (!retry) {
       throw new Error('Gemini omitted a message in the batch and its individual retry. Try a smaller batch.')
     }
@@ -287,6 +303,7 @@ async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, models: 
 export async function analyzeEmails(
   emails: EmailForAnalysis[],
   onProgress?: (progress: { completed: number; total: number }) => void,
+  onActivity?: (message: string) => void,
 ): Promise<EmailAnalysis[]> {
   if (emails.length === 0) return []
 
@@ -307,7 +324,7 @@ export async function analyzeEmails(
 
   for (let offset = 0; offset < emails.length; offset += batchSize) {
     const batch = emails.slice(offset, offset + batchSize)
-    analyses.push(...await analyzeBatch(batch, apiKey, models))
+    analyses.push(...await analyzeBatch(batch, apiKey, models, onActivity))
     completed += 1
     onProgress?.({ completed, total })
   }

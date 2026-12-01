@@ -73,6 +73,7 @@ export async function startGmailConnection(): Promise<string> {
 export async function analyzeGmail(
   maxResults = 20,
   onProgress?: (progress: GmailAnalysisProgress) => void,
+  onActivity?: (message: string) => void,
 ): Promise<GmailAnalysis[]> {
   if (!Number.isInteger(maxResults) || maxResults < 10 || maxResults > 50) {
     throw new Error('Email scan limit must be a whole number from 10 to 50.')
@@ -81,11 +82,11 @@ export async function analyzeGmail(
   const response = await authenticatedFetch('/api/emails/analyze', {
     method: 'POST',
     headers: onProgress ? { Accept: 'application/x-ndjson' } : {},
-    body: JSON.stringify({ maxResults }),
+    body: JSON.stringify({ maxResults, ...(onActivity ? { includeActivity: true } : {}) }),
   })
 
   if (response.ok && onProgress && response.headers.get('content-type')?.includes('application/x-ndjson')) {
-    return readGmailAnalysisStream(response, onProgress)
+    return readGmailAnalysisStream(response, onProgress, onActivity)
   }
   const body = await readApiJson(response)
 
@@ -98,6 +99,7 @@ export async function analyzeGmail(
 export async function readGmailAnalysisStream(
   response: Response,
   onProgress: (progress: GmailAnalysisProgress) => void,
+  onActivity?: (message: string) => void,
 ): Promise<GmailAnalysis[]> {
   if (!response.body) throw new Error('The email analysis stream was unavailable.')
 
@@ -119,6 +121,10 @@ export async function readGmailAnalysisStream(
     }
     const event = value as Record<string, unknown>
     if (event.type === 'error' && typeof event.error === 'string') throw new Error(event.error)
+    if (event.type === 'activity' && typeof event.message === 'string' && event.message.length > 0) {
+      onActivity?.(event.message)
+      return
+    }
     if (
       event.type === 'progress' &&
       typeof event.completed === 'number' && Number.isInteger(event.completed) &&

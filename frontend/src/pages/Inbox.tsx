@@ -75,6 +75,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   const [gmailAnalyses, setGmailAnalyses] = useState<GmailAnalysis[] | null>(null)
   const [isAnalyzingGmail, setIsAnalyzingGmail] = useState(false)
   const [gmailProgress, setGmailProgress] = useState<GmailAnalysisProgress | null>(null)
+  const [gmailActivity, setGmailActivity] = useState<string | null>(null)
   const [gmailAnalysisError, setGmailAnalysisError] = useState<string | null>(null)
   const [gmailPlannerMessage, setGmailPlannerMessage] = useState<string | null>(null)
 
@@ -560,10 +561,14 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   const handleAnalyzeGmail = async () => {
     setIsAnalyzingGmail(true)
     setGmailProgress(null)
+    setGmailActivity(null)
     setGmailAnalysisError(null)
     setGmailPlannerMessage(null)
     try {
-      const analyses = await analyzeGmail(getEmailScanLimit(), setGmailProgress)
+      const analyses = await analyzeGmail(getEmailScanLimit(), (progress) => {
+        setGmailProgress(progress)
+        setGmailActivity(null)
+      }, setGmailActivity)
       const liveEmails = toStudentEmails(analyses)
       onGmailScanComplete({
         totalEmails: analyses.length,
@@ -607,6 +612,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
     } finally {
       setIsAnalyzingGmail(false)
       setGmailProgress(null)
+      setGmailActivity(null)
     }
   }
 
@@ -659,7 +665,9 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
               className={`gmail-progress-fill${gmailProgress && gmailProgress.completed === gmailProgress.total ? ' gmail-progress-fill-complete' : ''}`}
             />
           </div>
-          <span>Batch progress is estimated; retries may take longer.</span>
+          <span role="status" aria-live="polite">
+            {gmailActivity ?? 'Batch progress is estimated; retries may take longer.'}
+          </span>
         </div>
       )}
       {gmailAnalysisError && <p className="gmail-analysis-error" role="alert">{gmailAnalysisError}</p>}

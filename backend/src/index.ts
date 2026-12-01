@@ -249,9 +249,13 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
   try {
     const gmail = createGmailClient(refreshToken)
     const emails = await fetchRecentEmails(gmail, maxResults)
-    const analyses = await analyzeEmails(emails, streamProgress
-      ? (progress) => { sendEvent({ type: 'progress', ...progress }) }
-      : undefined)
+    const analyses = await analyzeEmails(
+      emails,
+      streamProgress ? (progress) => { sendEvent({ type: 'progress', ...progress }) } : undefined,
+      streamProgress && req.body?.includeActivity === true
+        ? (message) => { sendEvent({ type: 'activity', message }) }
+        : undefined,
+    )
     const analysisById = new Map(analyses.map((analysis) => [analysis.id, analysis]))
     const result = {
       emails: emails.map((email) => ({ ...email, ...analysisById.get(email.id) })),

@@ -53,12 +53,13 @@ type AppProps = {
   user: User
   onLogOut: () => void
   authError: string | null
+  initialPage?: 'Dashboard' | 'Settings'
 }
 
-function App({ user, onLogOut, authError }: AppProps) {
+function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps) {
   const profile = getUserProfile(user)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
-  const [currentPage, setCurrentPage] = useState<Page>('Dashboard')
+  const [currentPage, setCurrentPage] = useState<Page>(initialPage)
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [pendingSettingsExit, setPendingSettingsExit] = useState<PendingSettingsExit | null>(null)
   const [calendarSelection, setCalendarSelection] = useState<PlannerItemSelection | null>(null)

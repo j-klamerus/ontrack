@@ -28,7 +28,7 @@ import CategorySettingsCard from './settings/CategorySettingsCard'
 import GmailConnectionCard from './settings/GmailConnectionCard'
 import PreferenceSettingsCards from './settings/PreferenceSettingsCards'
 import { getGmailConnectionStatus, startGmailConnection } from '../services/gmailAnalysis'
-import { preserveSessionForGmailOAuthRedirect } from '../services/supabase'
+import { preserveSessionForGoogleOAuthRedirect } from '../services/supabase'
 import { getUserDataItem, removeUserDataItem, setUserDataItem } from '../services/userData'
 import type { SettingsState } from './settings/types'
 import type { UserProfile } from '../types/user'
@@ -176,7 +176,7 @@ function Settings({
     setGmailError(null)
     try {
       const authorizationUrl = await startGmailConnection()
-      await preserveSessionForGmailOAuthRedirect()
+      await preserveSessionForGoogleOAuthRedirect('gmail')
       window.location.assign(authorizationUrl)
     } catch (error) {
       setGmailError(error instanceof Error ? error.message : 'Unable to start Gmail authorization.')

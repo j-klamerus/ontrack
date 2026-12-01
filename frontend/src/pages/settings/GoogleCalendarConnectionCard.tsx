@@ -9,6 +9,7 @@ import {
   startGoogleCalendarConnection,
   type GoogleCalendarInfo
 } from '../../services/googleCalendar'
+import { preserveSessionForGoogleOAuthRedirect } from '../../services/supabase'
 
 type GoogleCalendarConnectionCardProps = {
   selectedCalendarId: string | null
@@ -34,7 +35,9 @@ function GoogleCalendarConnectionCard({ selectedCalendarId, selectionLoading, se
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('calendar_connection')) {
-      window.history.replaceState({}, document.title, window.location.pathname)
+      const url = new URL(window.location.href)
+      url.searchParams.delete('calendar_connection')
+      window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`)
     }
 
     let isMounted = true
@@ -80,6 +83,7 @@ function GoogleCalendarConnectionCard({ selectedCalendarId, selectionLoading, se
     setIsBusy(true)
     try {
       const authorizationUrl = await startGoogleCalendarConnection()
+      await preserveSessionForGoogleOAuthRedirect('calendar')
       window.location.assign(authorizationUrl)
     } catch (connectError) {
       setError(connectError instanceof Error ? connectError.message : 'Unable to start Google Calendar connection.')

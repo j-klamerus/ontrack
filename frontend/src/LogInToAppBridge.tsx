@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import Login from './pages/LogIn'
 import AppStart from './App.tsx'
 import {
     getSupabaseClient,
     isSupabaseConfigured,
-    restoreSessionAfterGmailOAuthRedirect
+    restoreSessionAfterGoogleOAuthRedirect
 } from './services/supabase'
 import {
     activateUserData,
@@ -25,6 +25,12 @@ const supabaseSetupError =
 function App() {
     const [session, setSession] = useState<Session | null>(null)
     const [authResolved, setAuthResolved] = useState(!isSupabaseConfigured)
+    const [returnToSettings, setReturnToSettings] = useState(false)
+    const authInitialization = useRef<Promise<{
+        session: Session | null
+        error: string | null
+        returnToSettings: boolean
+    }> | null>(null)
     const [dataReadyUserId, setDataReadyUserId] = useState<string | null>(null)
     const [authError, setAuthError] = useState<string | null>(
         isSupabaseConfigured ? null : supabaseSetupError
@@ -45,8 +51,8 @@ function App() {
             if (isMounted) {
                 setSession(nextSession)
                 setAuthError(null)
-                setAuthResolved(true)
                 if (!nextSession) {
+                    setReturnToSettings(false)
                     setDataReadyUserId(null)
                     setLegacyImportPending(false)
                 }
@@ -55,17 +61,28 @@ function App() {
 
         const initializeAuth = async () => {
             try {
-                await restoreSessionAfterGmailOAuthRedirect()
-                const { data, error } = await supabase.auth.getSession()
+                if (!authInitialization.current) {
+                    authInitialization.current = (async () => {
+                        const connection = await restoreSessionAfterGoogleOAuthRedirect()
+                        const { data, error } = await supabase.auth.getSession()
+                        return {
+                            session: data.session,
+                            error: error?.message ?? null,
+                            returnToSettings: Boolean(connection && data.session)
+                        }
+                    })()
+                }
+                const result = await authInitialization.current
                 if (!isMounted) {
                     return
                 }
 
-                if (error) {
-                    setAuthError(error.message)
+                if (result.error) {
+                    setAuthError(result.error)
                 } else {
-                    setSession(data.session)
-                    if (!data.session) {
+                    setSession(result.session)
+                    setReturnToSettings(result.returnToSettings)
+                    if (!result.session) {
                         setDataReadyUserId(null)
                         setLegacyImportPending(false)
                     }
@@ -247,6 +264,7 @@ function App() {
                 <AppStart
                     key={session.user.id}
                     user={session.user}
+                    initialPage={returnToSettings ? 'Settings' : 'Dashboard'}
                     onLogOut={handleLogOut}
                     authError={authError}
                 />
