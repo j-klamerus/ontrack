@@ -161,6 +161,7 @@ Do not treat as spam (0.0 to 0.2): messages tied to something the recipient did 
 Use only the listed signal categories. Extract concrete assignments, exams, meetings, appointments, or deadlines as commitments.
 Do not invent dates. For a commitment with no explicit due date/time, set dueAt to an empty string. Use ISO 8601 for known dates when possible.
 Return an empty commitments array if there are no concrete student commitments.
+List each real-world commitment once per email, even if the message mentions it several times.
 
 Email data (JSON):
 ${JSON.stringify(promptEmails)}`

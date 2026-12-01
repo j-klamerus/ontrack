@@ -17,6 +17,8 @@ import Calendar from './pages/Calendar'
 import Settings from './pages/Settings'
 import PremiumFeatures from './pages/PremiumFeatures'
 import ResizeHandle from './components/ResizeHandle'
+import { Logo } from './components/Logo'
+import { markWelcomeShown } from './services/welcome'
 import SetupGuide from './components/SetupGuide'
 import { clearSetupResume, readSetupResume, type SetupStep } from './services/setupGuide'
 import { getDashboardSuggestions } from './services/dashboardSuggestions'
@@ -173,6 +175,11 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     }
   }, [currentPage])
 
+  // The Dashboard greeting stays put until the user leaves the Dashboard, so remounts or reloads don't hide it.
+  useEffect(() => {
+    if (currentPage !== 'Dashboard') markWelcomeShown(user.id)
+  }, [currentPage, user.id])
+
   useEffect(() => {
     if (currentPage !== 'Settings' || !settingsDirty) {
       return
@@ -300,7 +307,7 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
   return (
     <div className="app-layout" ref={layoutRef} style={layoutStyle}>
       <aside className="sidebar" id="app-sidebar">
-        <div className="logo">On Track</div>
+        <div className="logo"><Logo variant="on-dark" /></div>
 
         <nav className="navigation">
           {navigationItems.map(({ page, icon: Icon }) => {

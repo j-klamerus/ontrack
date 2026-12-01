@@ -1,11 +1,14 @@
 import { getReviewedSuggestionIds } from './reviewedSuggestions'
 import { getGmailCommitmentSuggestions } from './gmailCommitmentSuggestions'
+import { consolidateCommitmentSuggestions } from './commitmentConsolidation'
+import { getCommitments } from './commitments'
 import type { DashboardSuggestion } from '../types/dashboardSuggestion'
 
-/** Returns unreviewed commitment suggestions extracted from this user's Gmail. */
+/** Returns unreviewed commitment suggestions from this user's Gmail, one per real-world commitment. */
 export async function getDashboardSuggestions(): Promise<DashboardSuggestion[]> {
-  const reviewedIds = getReviewedSuggestionIds()
-
-  return getGmailCommitmentSuggestions()
-    .filter((suggestion) => !reviewedIds.has(suggestion.id))
+  return consolidateCommitmentSuggestions(
+    getGmailCommitmentSuggestions(),
+    getReviewedSuggestionIds(),
+    await getCommitments()
+  )
 }

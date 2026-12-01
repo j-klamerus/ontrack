@@ -6,6 +6,12 @@
   margin-bottom: 24px;
 }
 
+.commitment-merge-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
 .commitment-action-error {
   margin: -8px 0 16px;
   color: #b91c1c;

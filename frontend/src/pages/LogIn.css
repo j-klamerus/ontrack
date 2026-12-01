@@ -223,6 +223,38 @@
   text-align: center;
 }
 
+:root[data-theme='dark'] .login-google,
+:root[data-theme='dark'] .login-form input {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface-soft);
+  color: var(--color-text-strong);
+}
+
+:root[data-theme='dark'] .login-google:hover {
+  background-color: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .login-form label {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .login-form input::placeholder,
+:root[data-theme='dark'] .login-footer {
+  color: var(--color-muted);
+}
+
+:root[data-theme='dark'] .login-form-error {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .login-form-success {
+  color: #6ee7b7;
+}
+
+:root[data-theme='dark'] .login-switch button {
+  color: #6cb6ff;
+}
+
 @media (max-width: 480px) {
   .login-page {
     justify-content: center;

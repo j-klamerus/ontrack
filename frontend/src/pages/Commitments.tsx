@@ -18,6 +18,7 @@ import {
   updateCommitment
 } from '../services/commitments'
 import { getDashboardSuggestions } from '../services/dashboardSuggestions'
+import { findDuplicateCommitmentIds } from '../services/commitmentConsolidation'
 import {
   confirmDashboardSuggestion,
   dismissDashboardSuggestion
@@ -134,6 +135,30 @@ function Commitments({
     setActiveFilter('All')
     setCategoryFilter(allFilterOption)
     setPriorityFilter(allFilterOption)
+  }
+
+  const duplicateIds = useMemo(() => findDuplicateCommitmentIds(commitments), [commitments])
+
+  const handleMergeDuplicates = () => {
+    if (duplicateIds.length === 0) {
+      return
+    }
+
+    const confirmed = window.confirm(
+      `Remove ${duplicateIds.length} duplicate commitment${duplicateIds.length === 1 ? '' : 's'}? For each repeated item, the highest-priority copy is kept.`
+    )
+    if (!confirmed) {
+      return
+    }
+
+    try {
+      deleteCommitments(duplicateIds)
+      setCommitments((current) => current.filter((commitment) => !duplicateIds.includes(commitment.id)))
+      recordPlannerPageChange('commitments')
+      setActionError(null)
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to merge duplicate commitments.')
+    }
   }
 
   const handleClearCompleted = () => {
@@ -381,6 +406,13 @@ function Commitments({
         onDelete={handleDeleteCommitment}
         onViewInCalendar={onViewInCalendar}
       />
+      {duplicateIds.length > 0 && (
+        <div className="commitment-merge-row">
+          <button type="button" className="completed-toggle-button" onClick={handleMergeDuplicates}>
+            Merge {duplicateIds.length} duplicate{duplicateIds.length === 1 ? '' : 's'}
+          </button>
+        </div>
+      )}
       {editingCommitment && (
         <CommitmentFormModal
           commitment={editingCommitment}

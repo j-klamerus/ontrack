@@ -6,6 +6,63 @@
   --color-text-secondary: #c7d4df;
 }
 
+:root[data-theme='dark'] .completed-toggle-button {
+  border-color: #7f3a3a;
+  background-color: #3b2530;
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .completed-toggle-button:hover {
+  border-color: #b45454;
+  background-color: #4a2b36;
+  color: #fecaca;
+}
+
+:root[data-theme='dark'] .gmail-analysis-progress {
+  color: var(--color-text-strong);
+}
+
+:root[data-theme='dark'] .gmail-analysis-progress > span {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .gmail-progress-track {
+  background: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .gmail-progress-fill {
+  background: #4aa3ff;
+}
+
+:root[data-theme='dark'] .inbox-page .action-button:hover:not(:disabled) {
+  background-color: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .inbox-page .action-button:disabled {
+  border-color: var(--color-border);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  cursor: wait;
+}
+
+:root[data-theme='dark'] .gmail-analysis-toolbar span {
+  color: var(--color-muted);
+}
+
+:root[data-theme='dark'] .commitment-action-error,
+:root[data-theme='dark'] .gmail-analysis-error {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .gmail-analysis-status,
+:root[data-theme='dark'] .setup-connected {
+  color: #86efac;
+}
+
+:root[data-theme='dark'] .setup-error {
+  color: #fca5a5;
+}
+
 :root[data-theme='dark'] .filter-button,
 :root[data-theme='dark'] .search-facets select,
 :root[data-theme='dark'] .inbox-page input,

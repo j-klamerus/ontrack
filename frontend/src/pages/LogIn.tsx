@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { getSupabaseClient } from '../services/supabase'
+import { Logo } from '../components/Logo'
 import './LogIn.css'
 
 function Login() {
@@ -84,11 +85,11 @@ function Login() {
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-heading">
         <div className="login-brand">
-          <span>On Track</span>
+          <Logo />
         </div>
 
         <div className="login-intro">
-          <p className="login-eyebrow">{isRegistering ? 'GET STARTED' : 'WELCOME BACK'}</p>
+          {isRegistering && <p className="login-eyebrow">GET STARTED</p>}
           <h1 id="login-heading">
             {isRegistering ? 'Create your account' : 'Sign in to your account'}
           </h1>

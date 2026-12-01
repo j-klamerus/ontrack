@@ -18,7 +18,7 @@ import {
     USER_DATA_SYNC_EVENT,
     type UserDataSyncEvent
 } from './services/userData'
-
+import { resetWelcomeSession } from './services/welcome'
 const supabaseSetupError =
     'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env, then restart Vite.'
 
@@ -164,6 +164,8 @@ function App() {
             const { error } = await getSupabaseClient().auth.signOut()
             if (error) {
                 setAuthError(error.message)
+            } else {
+                resetWelcomeSession()
             }
         } catch (error) {
             setDataSyncError(

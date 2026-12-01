@@ -1,0 +1,29 @@
+.brand-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The placeholder is black on white: multiply hides the white box on light surfaces. */
+.brand-logo-on-light {
+  mix-blend-mode: multiply;
+}
+
+/* Invert to white artwork and screen away the (now black) box on dark surfaces. */
+.brand-logo-on-dark {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
+
+:root[data-theme='dark'] .brand-logo-on-light {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
+
+.sidebar .brand-logo {
+  max-width: 220px;
+}
+
+.login-brand .brand-logo {
+  max-width: 200px;
+}

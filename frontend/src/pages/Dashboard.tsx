@@ -25,6 +25,7 @@ import {
   dismissDashboardSuggestion
 } from '../services/reviewedSuggestions'
 import { recordPlannerPageChange } from '../services/plannerNavigation'
+import { getWelcomeGreeting } from '../services/welcome'
 import type { CalendarEvent, EventPriority } from '../types/calendarEvent'
 import type { Commitment } from '../types/commitment'
 import type { DashboardSuggestion } from '../types/dashboardSuggestion'
@@ -76,6 +77,7 @@ type DashboardProps = {
 
 function Dashboard({ user, userId, emailSummary, onViewInCalendar, onViewInCommitments }: DashboardProps) {
   const eventCategories = getEventCategories()
+  const [greeting] = useState(() => getWelcomeGreeting(userId))
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [commitments, setCommitments] = useState<Commitment[]>([])
   const [events, setEvents] = useState<CalendarEvent[]>([])
@@ -220,7 +222,7 @@ function Dashboard({ user, userId, emailSummary, onViewInCalendar, onViewInCommi
         <h2>Your Overview</h2>
 
         <p className="summary-description">
-          Welcome back{user.name || user.email ? `, ${user.name || user.email}` : ''}! Stay on top of important emails, commitments, and upcoming events.
+          {greeting ? `${greeting}${user.name || user.email ? `, ${user.name || user.email}` : ''}! ` : ''}Stay on top of important emails, commitments, and upcoming events.
         </p>
 
         {actionError && <p className="suggestion-action-error" role="alert">{actionError}</p>}
