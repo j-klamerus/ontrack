@@ -103,6 +103,7 @@ Return an empty commitments array if there are no concrete student commitments.
 Email data (JSON):
 ${JSON.stringify(promptEmails)}`
 
+  const maxOutputTokens = 8192
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
   const request: RequestInit = {
     method: 'POST',
@@ -116,7 +117,7 @@ ${JSON.stringify(promptEmails)}`
         responseMimeType: 'application/json',
         responseJsonSchema: responseSchema,
         temperature: 0.2,
-        maxOutputTokens: 8192,
+        maxOutputTokens,
       },
     }),
   }
@@ -161,16 +162,33 @@ ${JSON.stringify(promptEmails)}`
     ? candidateContent.parts
     : []
   const generatedText = parts.find((part) => isObject(part) && typeof part.text === 'string')
+  const finishReason = isObject(candidate) && typeof candidate.finishReason === 'string'
+    ? candidate.finishReason
+    : undefined
+  const usage = isObject(responseBody) && isObject(responseBody.usageMetadata)
+    ? responseBody.usageMetadata
+    : undefined
+  const logResponseDiagnostics = () => {
+    console.error('Gemini response diagnostics:', {
+      batchSize: emails.length,
+      maxOutputTokens,
+      finishReason: finishReason ?? null,
+      promptTokenCount: typeof usage?.promptTokenCount === 'number' ? usage.promptTokenCount : null,
+      candidatesTokenCount: typeof usage?.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : null,
+      thoughtsTokenCount: typeof usage?.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : null,
+      totalTokenCount: typeof usage?.totalTokenCount === 'number' ? usage.totalTokenCount : null,
+    })
+  }
   if (!isObject(generatedText) || typeof generatedText.text !== 'string') {
-    const finishReason = isObject(candidate) && typeof candidate.finishReason === 'string'
-      ? ` (finish reason: ${candidate.finishReason})`
-      : ''
-    throw new Error(`Gemini returned no analysis text${finishReason}. Try a smaller batch.`)
+    logResponseDiagnostics()
+    const reason = finishReason ? ` (finish reason: ${finishReason})` : ''
+    throw new Error(`Gemini returned no analysis text${reason}. Try a smaller batch.`)
   }
 
   try {
     return JSON.parse(generatedText.text) as unknown
   } catch {
+    logResponseDiagnostics()
     throw new Error('Gemini returned invalid JSON. Please retry the analysis.')
   }
 }

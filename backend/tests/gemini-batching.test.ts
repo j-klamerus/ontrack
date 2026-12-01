@@ -60,3 +60,66 @@ test('retries temporary unavailability and analyzes 50 messages in bounded batch
     else process.env.GEMINI_MODEL = originalModel
   }
 })
+
+test('logs safe diagnostics for invalid or missing Gemini response text', async () => {
+  const originalFetch = globalThis.fetch
+  const originalError = console.error
+  const originalApiKey = process.env.GEMINI_API_KEY
+  const originalModel = process.env.GEMINI_MODEL
+  const logs: unknown[][] = []
+  process.env.GEMINI_API_KEY = 'test-key'
+  process.env.GEMINI_MODEL = 'test-model'
+  console.error = (...args: unknown[]) => { logs.push(args) }
+  const email = {
+    id: 'message-1',
+    threadId: null,
+    sender: 'sender@example.com',
+    subject: 'Private subject',
+    receivedAt: null,
+    read: false,
+    body: 'Private email body'
+  }
+
+  try {
+    for (const text of ['{"private response":', undefined]) {
+      globalThis.fetch = async () => new Response(JSON.stringify({
+        candidates: [{
+          finishReason: 'MAX_TOKENS',
+          content: { parts: text === undefined ? [] : [{ text }] }
+        }],
+        usageMetadata: {
+          promptTokenCount: 123,
+          candidatesTokenCount: 456,
+          thoughtsTokenCount: 789,
+          totalTokenCount: 1368,
+          unrelated: 'Private metadata'
+        }
+      }))
+
+      await assert.rejects(
+        analyzeEmails([email]),
+        text === undefined ? /no analysis text/ : /invalid JSON/
+      )
+    }
+
+    assert.deepEqual(logs, Array.from({ length: 2 }, () => [
+      'Gemini response diagnostics:',
+      {
+        batchSize: 1,
+        maxOutputTokens: 8192,
+        finishReason: 'MAX_TOKENS',
+        promptTokenCount: 123,
+        candidatesTokenCount: 456,
+        thoughtsTokenCount: 789,
+        totalTokenCount: 1368
+      }
+    ]))
+  } finally {
+    globalThis.fetch = originalFetch
+    console.error = originalError
+    if (originalApiKey === undefined) delete process.env.GEMINI_API_KEY
+    else process.env.GEMINI_API_KEY = originalApiKey
+    if (originalModel === undefined) delete process.env.GEMINI_MODEL
+    else process.env.GEMINI_MODEL = originalModel
+  }
+})
