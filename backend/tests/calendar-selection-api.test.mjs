@@ -1,7 +1,7 @@
 /** Calendar API integration tests with mocked Supabase authentication and Google responses. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rmdir, unlink } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, rmdir, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import express from 'express'
@@ -40,6 +40,7 @@ test('calendar API authenticates, stores selections, and normalizes Google event
     generateAuthUrl(options) { return `https://accounts.google.com/?state=${options.state}` }
     async getToken() { return { tokens: { refresh_token: 'test-refresh' } } }
     setCredentials() {}
+    on() {}
   }
   const event = {
     id: 'event-1', summary: 'Test event',
@@ -61,6 +62,9 @@ test('calendar API authenticates, stores selections, and normalizes Google event
     events: {
       list: async (options) => {
         listRequests.push(options)
+        if (options.calendarId === 'revoked') {
+          throw Object.assign(new Error('invalid_grant'), { response: { data: { error: 'invalid_grant' } } })
+        }
         return options.pageToken
           ? { data: { items: [{ ...event, id: 'event-2' }, ...[...syncedEvents.values()].filter((item) => item.calendarId === options.calendarId).map((item) => item.event)] } }
           : { data: { items: [event, homeWorkingLocation], nextPageToken: 'next-page' } }
@@ -202,6 +206,13 @@ test('calendar API authenticates, stores selections, and normalizes Google event
     const conflict = await sync({ ...syncPayload, localEventId: 789 })
     assert.equal(conflict.status, 500)
     assert.match((await conflict.json()).error, /conflicting event ID/)
+
+    const status = async () => (await (await originalFetch(`${base}/api/google/calendar/status`, { headers })).json()).connected
+    assert.equal(await status(), true)
+    const revoked = await originalFetch(`${base}/api/google/calendar/events?calendarId=revoked&timeZone=UTC`, { headers })
+    assert.equal(revoked.status, 409)
+    assert.match((await revoked.json()).error, /Reconnect Google Calendar/)
+    assert.equal(await status(), false)
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
     globalThis.fetch = originalFetch
@@ -212,13 +223,6 @@ test('calendar API authenticates, stores selections, and normalizes Google event
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
     }
-    const selections = join(directory, '.ontrack-data', 'calendar-selections')
-    for (const name of await readdir(selections)) await unlink(join(selections, name))
-    await rmdir(selections)
-    const syncDirectory = join(directory, '.ontrack-data', 'calendar-sync')
-    for (const name of await readdir(syncDirectory)) await unlink(join(syncDirectory, name))
-    await rmdir(syncDirectory)
-    await rmdir(join(directory, '.ontrack-data'))
-    await rmdir(directory)
+    await rm(directory, { recursive: true, force: true })
   }
 })

@@ -13,7 +13,8 @@ import {
   type EmailSpamRule,
   type RuleEvaluationEmail,
 } from './emailRuleEvaluator.js'
-import googleCalendarRouter from './googleCalendar.js'
+import googleCalendarRouter, { isRevokedGrantError } from './googleCalendar.js'
+import { connectionStore } from './connections.js'
 
 const {
   GOOGLE_CLIENT_ID,
@@ -59,9 +60,8 @@ const googleScopes = ['https://www.googleapis.com/auth/gmail.readonly']
 const oauthPendingLifetimeMs = 10 * 60 * 1000
 const port = Number(PORT)
 
-// Gmail connections and pending OAuth state are process-local for this first version.
+// Pending OAuth state is process-local; Gmail refresh tokens persist in the encrypted connection store.
 const pendingAuthorizations = new Map<string, { userId: string; expiresAt: number }>()
-const gmailRefreshTokens = new Map<string, string>()
 
 app.use(cors({ origin: [...allowedFrontendOrigins] }))
 app.use(express.json({ limit: '1mb' }))
@@ -146,8 +146,13 @@ app.post('/api/email-rules/evaluate', (req, res) => {
   }
 })
 
-app.get('/api/gmail/status', requireSignedInUser, (req: AuthenticatedRequest, res) => {
-  res.json({ connected: Boolean(req.userId && gmailRefreshTokens.has(req.userId)) })
+app.get('/api/gmail/status', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    res.json({ connected: Boolean(req.userId && await connectionStore.has('gmail', req.userId)) })
+  } catch (error) {
+    console.error('Gmail connection lookup failed:', error)
+    res.status(500).json({ error: 'Unable to check the Gmail connection.' })
+  }
 })
 
 /** Start Google consent after proving which On Track user initiated it. */
@@ -200,13 +205,13 @@ app.get('/auth/google/callback', async (req, res) => {
   try {
     const oauthClient = createOAuthClient()
     const { tokens } = await oauthClient.getToken(code)
-    const refreshToken = tokens.refresh_token ?? gmailRefreshTokens.get(pending.userId)
+    const refreshToken = tokens.refresh_token ?? await connectionStore.get('gmail', pending.userId)
     if (!refreshToken) {
       res.status(400).send('Google did not provide offline access. Please reconnect and grant access.')
       return
     }
 
-    gmailRefreshTokens.set(pending.userId, refreshToken)
+    await connectionStore.set('gmail', pending.userId, refreshToken)
     res.redirect(`${FRONTEND_URL}/?gmail=connected`)
   } catch (error) {
     console.error('Google OAuth code exchange failed:', error)
@@ -222,7 +227,14 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     return
   }
 
-  const refreshToken = gmailRefreshTokens.get(userId)
+  let refreshToken: string | null
+  try {
+    refreshToken = await connectionStore.get('gmail', userId)
+  } catch (error) {
+    console.error('Gmail connection lookup failed:', error)
+    res.status(500).json({ error: 'Unable to read the Gmail connection.' })
+    return
+  }
   if (!refreshToken) {
     res.status(409).json({ error: 'Gmail is not connected. Connect Gmail in Settings first.' })
     return
@@ -268,7 +280,11 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     }
   } catch (error) {
     console.error('Email analysis failed:', error)
-    const message = error instanceof Error ? error.message : 'Could not fetch and analyze Gmail messages.'
+    let message = error instanceof Error ? error.message : 'Could not fetch and analyze Gmail messages.'
+    if (isRevokedGrantError(error)) {
+      await connectionStore.delete('gmail', userId).catch(() => undefined)
+      message = 'Gmail access was revoked or expired. Reconnect Gmail in Settings.'
+    }
     if (streamProgress) {
       sendEvent({ type: 'error', error: message })
       res.end()

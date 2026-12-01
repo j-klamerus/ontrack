@@ -10,6 +10,7 @@ import { google } from 'googleapis'
 import { resolve } from 'node:path'
 import { CalendarSelectionStore } from './calendarSelection.js'
 import { CalendarSyncStore, type LocalEventId } from './calendarSync.js'
+import { connectionStore } from './connections.js'
 import { isValidTimeZone, normalizeGoogleCalendarEvent } from './calendarEvent.js'
 
 const router = express.Router()
@@ -83,15 +84,45 @@ async function getAuthenticatedUserId(
   return data.user.id
 }
 
-/** Retrieve the user's in-memory Google connection or report that reconnection is needed. */
-function getConnectedUserClient(userId: string, response: express.Response) {
-  const client = connectedUsers.get(userId)
-  if (!client) {
+/** Rebuild the user's Google client from the stored refresh token, or report that connecting is needed. */
+async function getConnectedUserClient(userId: string, response: express.Response) {
+  response.locals.calendarUserId = userId
+  const cached = connectedUsers.get(userId)
+  if (cached) {
+    return cached
+  }
+
+  const refreshToken = await connectionStore.get('calendar', userId)
+  const oauthConfig = getCalendarOAuthConfig()
+  if (!refreshToken || !oauthConfig) {
     response.status(409).json({ error: 'Connect Google Calendar before using calendar data.' })
     return null
   }
 
+  const client = createCalendarOAuthClient(oauthConfig)
+  client.setCredentials({ refresh_token: refreshToken })
+  watchForRotatedRefreshToken(userId, client)
+  connectedUsers.set(userId, client)
   return client
+}
+
+/** Keep the stored token current if Google ever issues a replacement refresh token. */
+function watchForRotatedRefreshToken(userId: string, client: ReturnType<typeof createCalendarOAuthClient>) {
+  client.on('tokens', (tokens) => {
+    if (tokens.refresh_token) {
+      connectionStore.set('calendar', userId, tokens.refresh_token).catch((error: unknown) => {
+        console.error('Unable to store rotated Google Calendar token:', error)
+      })
+    }
+  })
+}
+
+/** True when Google reports the stored refresh token is revoked or expired. */
+export function isRevokedGrantError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as { message?: unknown; response?: { data?: { error?: unknown } } }
+  return candidate.response?.data?.error === 'invalid_grant' ||
+    (typeof candidate.message === 'string' && candidate.message.includes('invalid_grant'))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -226,21 +257,23 @@ router.get('/auth/google/calendar/callback', async (request, response) => {
   }
 
   oauthClient.setCredentials(tokens)
+  await connectionStore.set('calendar', stateRecord.userId, tokens.refresh_token)
+  watchForRotatedRefreshToken(stateRecord.userId, oauthClient)
   connectedUsers.set(stateRecord.userId, oauthClient)
   response.redirect(`${frontendOrigin}/?calendar_connection=connected`)
 })
 
-/** Report whether this backend process has a Google client for the authenticated user. */
+/** Report whether the authenticated user has a stored or active Google Calendar connection. */
 router.get('/api/google/calendar/status', async (request, response) => {
   const userId = await getAuthenticatedUserId(request, response)
   if (!userId) {
     return
   }
 
-  response.json({ connected: connectedUsers.has(userId) })
+  response.json({ connected: connectedUsers.has(userId) || await connectionStore.has('calendar', userId) })
 })
 
-/** Remove the in-memory connection without revoking access at Google. */
+/** Remove the stored connection without revoking access at Google. */
 router.delete('/api/google/calendar', async (request, response) => {
   const userId = await getAuthenticatedUserId(request, response)
   if (!userId) {
@@ -248,6 +281,7 @@ router.delete('/api/google/calendar', async (request, response) => {
   }
 
   connectedUsers.delete(userId)
+  await connectionStore.delete('calendar', userId)
   response.status(204).end()
 })
 
@@ -282,7 +316,7 @@ router.get('/api/google/calendar/calendars', async (request, response) => {
     return
   }
 
-  const oauthClient = getConnectedUserClient(userId, response)
+  const oauthClient = await getConnectedUserClient(userId, response)
   if (!oauthClient) {
     return
   }
@@ -319,7 +353,7 @@ router.get('/api/google/calendar/events', async (request, response) => {
     return
   }
 
-  const oauthClient = getConnectedUserClient(userId, response)
+  const oauthClient = await getConnectedUserClient(userId, response)
   if (!oauthClient) {
     return
   }
@@ -368,7 +402,7 @@ router.get('/api/google/calendar/events', async (request, response) => {
 router.post('/api/google/calendar/sync-event', async (request, response) => {
   const userId = await getAuthenticatedUserId(request, response)
   if (!userId) return
-  const oauthClient = getConnectedUserClient(userId, response)
+  const oauthClient = await getConnectedUserClient(userId, response)
   if (!oauthClient) return
 
   const body: unknown = request.body
@@ -419,7 +453,7 @@ router.post('/api/google/calendar/events', async (request, response) => {
     return
   }
 
-  const oauthClient = getConnectedUserClient(userId, response)
+  const oauthClient = await getConnectedUserClient(userId, response)
   if (!oauthClient) {
     return
   }
@@ -447,7 +481,7 @@ router.patch('/api/google/calendar/events/:eventId', async (request, response) =
     return
   }
 
-  const oauthClient = getConnectedUserClient(userId, response)
+  const oauthClient = await getConnectedUserClient(userId, response)
   if (!oauthClient) {
     return
   }
@@ -483,7 +517,7 @@ router.delete('/api/google/calendar/events/:eventId', async (request, response) 
     return
   }
 
-  const oauthClient = getConnectedUserClient(userId, response)
+  const oauthClient = await getConnectedUserClient(userId, response)
   if (!oauthClient) {
     return
   }
@@ -498,6 +532,23 @@ router.delete('/api/google/calendar/events/:eventId', async (request, response) 
   await google.calendar({ version: 'v3', auth: oauthClient })
     .events.delete({ calendarId, eventId })
   response.status(204).end()
+})
+
+/** A revoked grant disconnects the user so the UI prompts to reconnect; other failures stay 500s. */
+router.use(async (
+  error: unknown,
+  _request: express.Request,
+  response: express.Response,
+  next: express.NextFunction
+) => {
+  const userId: unknown = response.locals.calendarUserId
+  if (typeof userId === 'string' && isRevokedGrantError(error) && !response.headersSent) {
+    connectedUsers.delete(userId)
+    await connectionStore.delete('calendar', userId).catch(() => undefined)
+    response.status(409).json({ error: 'Google Calendar access was revoked or expired. Reconnect Google Calendar in Settings.' })
+    return
+  }
+  next(error)
 })
 
 export default router

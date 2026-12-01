@@ -39,7 +39,7 @@ The frontend login uses Supabase Auth. Create `frontend/.env` (in the frontend f
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-publishable-key
 ~~~
-Restart Vite after changing this file. In Supabase, enable the Email provider for password sign-in and account creation. To use "Continue with Google", enable the Google provider under Authentication > Sign In / Providers, add the Supabase callback URL shown there to your Google OAuth client's authorized redirect URIs, and add your local and deployed frontend origins to Supabase's allowed redirect URLs. The app keeps the auth session only in memory, so users must sign in again after a normal page reload. During Gmail or Google Calendar authorization redirects, On Track keeps a short-lived sign-in snapshot in the current tab, restores it when Google returns, and opens Settings. Gmail API access is separate from Google sign-in and requires its own Gmail authorization flow; a backend restart may require reconnecting Gmail.
+Restart Vite after changing this file. In Supabase, enable the Email provider for password sign-in and account creation. To use "Continue with Google", enable the Google provider under Authentication > Sign In / Providers, add the Supabase callback URL shown there to your Google OAuth client's authorized redirect URIs, and add your local and deployed frontend origins to Supabase's allowed redirect URLs. The app keeps the auth session only in memory, so users must sign in again after a normal page reload. During Gmail or Google Calendar authorization redirects, On Track keeps a short-lived sign-in snapshot in the current tab, restores it when Google returns, and opens Settings. Gmail API access is separate from Google sign-in and requires its own Gmail authorization flow. Gmail and Google Calendar connections are stored (encrypted) by the backend, so they remain connected when you sign out and back in or restart the backend; see [Persistent Google connections](#persistent-google-connections).
 
 The dashboard and Student Profile show details from the signed-in account. Profile fields are read-only; email/password accounts do not provide a name during registration, so the dashboard uses the email address when no name is available.
 
@@ -48,14 +48,27 @@ The dashboard and Student Profile show details from the signed-in account. Profi
 2. Run the migration in `supabase/migrations/20261123200000_user_app_data.sql`. It creates `public.user_app_data` and row-level security policies that allow authenticated users to access only their own rows.
 3. Restart Vite. User-owned planner changes, settings, categories, rules, and review state will load from Supabase and sync as they are changed.
 
-The browser keeps a per-account cache so the app can work across page reloads. If a cloud save fails, On Track displays an error and offers a retry; signing out waits for pending saves. On first sign-in, existing unscoped browser data is offered for import rather than silently assigned to an account. Bundled demo email/calendar fixtures are not copied to Supabase or shown in the planner. Gmail OAuth tokens and Gmail message bodies are not stored in this table. The Inbox starts empty and only displays messages fetched through **Analyze Gmail**; fetched messages and full Gemini analyses stay in the Inbox page state and are not saved, so fetch them again after leaving Inbox or reloading. Dashboard email totals reflect the latest Gmail scan in the current app session and are cleared on sign-out. Commitments and local calendar events use only the signed-in user's saved items and reviewed Gmail suggestions. The Gmail connection is read-only and does not add events to Google Calendar. Google Calendar selection and sync metadata remain in the existing backend-local prototype store. Never put a Supabase service-role key in the frontend.
+The browser keeps a per-account cache so the app can work across page reloads. If a cloud save fails, On Track displays an error and offers a retry; signing out waits for pending saves. On first sign-in, existing unscoped browser data is offered for import rather than silently assigned to an account. Bundled demo email/calendar fixtures are not copied to Supabase or shown in the planner. Gmail OAuth tokens and Gmail message bodies are not stored in this table. The Inbox starts empty and only displays messages fetched through **Analyze Gmail**; fetched messages and full Gemini analyses stay in the Inbox page state and are not saved, so fetch them again after leaving Inbox or reloading. Dashboard email totals reflect the latest Gmail scan in the current app session and are cleared on sign-out. Commitments and local calendar events use only the signed-in user's saved items and reviewed Gmail suggestions. The Gmail connection is read-only and does not add events to Google Calendar. Google Calendar selection, sync metadata, and Google refresh tokens (encrypted) remain in the backend-local prototype store (`backend/.ontrack-data`), not Supabase. Never put a Supabase service-role key in the frontend.
 
 
 ### Setup the Backend
 1. Basically the same process as the frontend but you will need to navigate to the backend folder instead of the frontend. I like to have a split terminal running so I can see both at the same time without having to click back and forth, you can do this by pressing "Ctrl + Shift + 5" while your cursor is inside the existing terminal.
 2. The previous step opened your split terminal in the same directory as the frontend but we need to be in the backend, so from the terminal enter "cd .." to jump backward in the file tree then enter "cd backend" to change to the backend directory.
 3. Once you have navigated to the backend you can enter "npm install" and "npm run dev" same as before.
-4. Copy `backend/.env.example` to `backend/.env` and fill in the values described below. Never commit `backend/.env` or place these secrets in frontend variables.
+4. Copy `backend/.env.example` to `backend/.env` and fill in the values described below. Never commit `backend/.env` or place these secrets in frontend variables. Restart the backend after any change.
+
+   | Variable | Required | Purpose |
+   | --- | --- | --- |
+   | `PORT`, `FRONTEND_URL`, `FRONTEND_ORIGIN` | Yes | Backend port and the frontend origin used for CORS and OAuth redirects (default `http://localhost:5173`). |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | For Gmail | Google Web-application OAuth client for Gmail. |
+   | `GOOGLE_CALENDAR_REDIRECT_URI` | For Calendar | Calendar callback URI. Calendar-specific `GOOGLE_CALENDAR_CLIENT_ID`/`GOOGLE_CALENDAR_CLIENT_SECRET` are optional overrides. |
+   | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Yes | Same Supabase project as the frontend; used only to validate sign-ins. |
+   | `GEMINI_API_KEY`, `GEMINI_MODEL` | For analysis | Gemini key and model for email analysis. |
+   | `GEMINI_FALLBACK_MODEL` | Optional | Model used if the primary is rate limited or overloaded. |
+   | `GEMINI_BATCH_SIZE` | Optional | Maximum emails per Gemini request (default 10). |
+   | `CONNECTION_STORE_KEY` | Optional | Secret used to encrypt stored Google tokens. Blank uses an auto-generated key file. |
+
+   If analysis reports an invalid API key even though `backend/.env` is correct, a `GEMINI_API_KEY` set in your shell, system environment, or PowerShell profile overrides the `.env` value; remove it and restart.
 5. If everything worked properly you should see something similar to:
 ~~~
 > backend@1.0.0 dev
@@ -82,33 +95,51 @@ SUPABASE_ANON_KEY=your-supabase-publishable-key
 FRONTEND_ORIGIN=http://localhost:5173
 PORT=3000
 ~~~
-The OAuth client must be a Web application with the redirect URI above. The prototype keeps Google tokens in backend memory, so reconnect after restarting the backend. `backend/.env` is ignored by Git; never commit or share its secrets.
+The OAuth client must be a Web application with the redirect URI above. Google tokens are stored encrypted by the backend (see [Persistent Google connections](#persistent-google-connections)). `backend/.env` is ignored by Git; never commit or share its secrets.
 
 #### Google Calendar setup
 1. In Google Cloud, enable the **Google Calendar API** for the project that contains the OAuth client. If the OAuth app is in testing mode, add your Google account as a test user.
 2. Register `http://localhost:3000/auth/google/calendar/callback` as an authorized redirect URI. If reusing the Gmail OAuth client, keep its existing `http://localhost:3000/auth/google/callback` URI too. The app requests the `calendar.calendarlist.readonly` and `calendar.events` scopes.
-3. The frontend contacts `http://localhost:3000` by default. If the backend runs elsewhere, set `VITE_BACKEND_URL` in `frontend/.env` and `FRONTEND_ORIGIN` in `backend/.env`, then restart both.
-4. Start the backend from the `backend` directory (calendar choices and sync records are saved in `backend/.ontrack-data`). In Settings, click **Connect Google Calendar**, choose a **Primary calendar for On Track**, and click **Save Changes**.
+3. The frontend contacts `http://localhost:3000` by default. If the backend runs elsewhere, set `VITE_BACKEND_URL` (Calendar) and `VITE_API_BASE_URL` (Gmail and email rules) in `frontend/.env` and `FRONTEND_ORIGIN` in `backend/.env`, then restart both.
+4. Start the backend from the `backend` directory (calendar choices, sync records, and connections are saved in `backend/.ontrack-data`). In Settings, click **Connect Google Calendar**, choose a **Primary calendar for On Track**, and click **Save Changes**. After connecting, On Track returns you to Settings.
 
-Reconnect after restarting the backend.
+Calendar stays connected across sign-outs and backend restarts; use **Disconnect** to remove it.
+
+### Persistent Google connections
+
+Gmail and Google Calendar refresh tokens are saved by the backend in `backend/.ontrack-data/connections`, one AES-256-GCM encrypted file per provider and user, so connections survive signing out/in and backend restarts. Nothing is stored in the browser or Supabase.
+
+- **Encryption key:** set `CONNECTION_STORE_KEY` in `backend/.env`, or leave it blank and the backend creates `backend/.ontrack-data/connections/connection-store.key` on first run. No setup is needed for teammates.
+- **Git:** `backend/.ontrack-data/` is ignored; never commit it or the key.
+- **Per machine:** each developer connects once on their own machine. Deleting `.ontrack-data/connections` or changing the key disconnects everyone (they simply reconnect).
+- **Revoked access:** if Google rejects a stored token (for example access was removed at myaccount.google.com/permissions), the token is deleted and the app asks you to reconnect.
+- **Limits:** this is a local prototype store. It suits development, not hosts with disks that reset on deploy; a shared database could replace `backend/src/connectionStore.ts` later.
+
+Back-end tests (from `backend`): `npx tsx --test tests\connection-store.test.ts tests\gemini-batching.test.ts tests\calendar.test.mjs tests\calendar-selection-api.test.mjs`.
 
 Calendar tests use mocked Google and Supabase responses, they do not verify a live Google connection (test live connection with actual Google account with calendar and events):
 - `npx tsx --test tests\calendar.test.mjs tests\calendar-selection-api.test.mjs` (from `backend`): calendar choices are saved per user and resets are respected; timed events convert to the user's time zone while all-day dates are kept; sync records avoid duplicates; and the API authenticates users, saves selections, and returns normalized Google events.
 - `node --test tests\google-calendar-selection.test.mjs` (from `frontend`): an older browser calendar choice migrates to the backend once without overwriting a backend choice or reset, and the default calendar is chosen correctly.
+- `node --test tests\gmail-inbox.test.mjs tests\gmail-oauth-session.test.mjs` (from `frontend`): the analysis progress stream is parsed correctly, Mark all read stays available, and both Google connections return to Settings.
 
 ### Test Everything is working Properly
 
 #### Where to read the code
 
-- `backend/src/index.ts` defines HTTP routes, verifies the Supabase bearer session, starts/completes Google OAuth, and connects the services.
+- `backend/src/index.ts` defines HTTP routes, verifies the Supabase bearer session, starts/completes Gmail OAuth, streams analysis progress, and connects the services.
+- `backend/src/googleCalendar.ts` holds the Google Calendar OAuth and API routes.
+- `backend/src/connectionStore.ts` and `backend/src/connections.ts` store encrypted Google refresh tokens for Gmail and Calendar.
 - `backend/src/services/gmail.ts` lists Gmail message IDs, fetches full message resources, decodes MIME bodies, and normalizes message metadata.
-- `backend/src/services/gemini.ts` defines the analysis data shape, Gemini JSON schema and prompt, calls `generateContent`, then validates the response.
-- `frontend/src/services/gmailAnalysis.ts` attaches the signed-in Supabase access token to backend requests and validates the response shape.
-- `frontend/src/pages/Settings.tsx` starts Gmail consent; `frontend/src/pages/Inbox.tsx` requests analyses and displays the returned data.
+- `backend/src/services/gemini.ts` defines the analysis data shape, Gemini JSON schema and prompt, batches requests, retries, falls back to another model, calls `generateContent`, then validates the response.
+- `frontend/src/services/gmailAnalysis.ts` attaches the signed-in Supabase access token to backend requests, reads the progress stream, and validates the response shape.
+- `frontend/src/services/supabase.ts` and `frontend/src/LogInToAppBridge.tsx` handle sign-in and restoring the session after Google redirects.
+- `frontend/src/pages/Settings.tsx` starts Gmail and Calendar consent; `frontend/src/pages/Inbox.tsx` requests analyses and displays the returned data and progress.
 
 This runs ESLint on the frontend code and can help catch common issues while developing. The backend does not currently have a lint script.
 
 ### Gmail Inbox and Email Rules
+
+After connecting Gmail, On Track returns you to Settings. If Google revokes access, the next scan asks you to reconnect Gmail.
 
 The Inbox starts empty rather than showing bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–50; default 20); only those fetched messages appear in the Inbox. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
 
@@ -152,7 +183,7 @@ Gmail fetching and email-rule scanning require the backend to be running. Fetche
 
 ### LEGACY: Gemini Setup for the Separate `small-demo` Branch
 
-> These instructions are for the separate `small-demo` branch only. The current OnTrack app does not require a Gemini API key.
+> These instructions are for the separate `small-demo` branch only. The current OnTrack app does not use the `API_KEY` variable below; it uses `GEMINI_API_KEY` in `backend/.env` (see the backend variable table above).
 
 To switch to the small-demo branch, navigate back to the root directory of the project (the `ontrack` folder) and enter `git switch small-demo`. You will also need to run `npm install` in both the frontend and backend directories because that branch uses additional libraries. Stop the frontend and backend servers before installing dependencies again by pressing `Ctrl+C` in each terminal.
 
