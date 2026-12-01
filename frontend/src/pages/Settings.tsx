@@ -77,6 +77,7 @@ type SaveMessage = {
 type SettingsProps = {
   user: UserProfile
   userId: string
+  onStartSetup: () => void
   onDirtyChange: (dirty: boolean) => void
   onLogOut: () => void
   onThemeChange: (isDark: boolean) => void
@@ -90,6 +91,7 @@ type SettingsProps = {
 function Settings({
   user,
   userId,
+  onStartSetup,
   onDirtyChange,
   onLogOut,
   onThemeChange,
@@ -359,6 +361,14 @@ function Settings({
     }
   }
 
+  const handleStartSetup = () => {
+    if (isDirty) {
+      setSaveMessage({ text: 'Save or discard your changes before starting the setup guide.', tone: 'unsaved' })
+      return
+    }
+    onStartSetup()
+  }
+
   const handleRestoreSuggestions = () => {
     try {
       resetDashboardSuggestionReviews()
@@ -379,6 +389,9 @@ function Settings({
           <h1>Settings</h1>
           <p>Manage your account, Gmail and calendar connections, categories, and preferences.</p>
         </div>
+        <button type="button" className="secondary-button" onClick={handleStartSetup}>
+          Setup guide
+        </button>
       </header>
 
       {saveMessage && (

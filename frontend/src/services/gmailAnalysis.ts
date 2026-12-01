@@ -1,4 +1,5 @@
 import { getSupabaseClient } from './supabase'
+import { MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from './emailScanLimit'
 import type { EmailSignal, StudentEmail } from '../types/email'
 
 export type GmailAnalysis = {
@@ -83,8 +84,8 @@ export async function analyzeGmail(
   onProgress?: (progress: GmailAnalysisProgress) => void,
   onActivity?: (message: string) => void,
 ): Promise<GmailAnalysis[]> {
-  if (!Number.isInteger(maxResults) || maxResults < 10 || maxResults > 50) {
-    throw new Error('Email scan limit must be a whole number from 10 to 50.')
+  if (!Number.isInteger(maxResults) || maxResults < MIN_EMAIL_SCAN_LIMIT || maxResults > MAX_EMAIL_SCAN_LIMIT) {
+    throw new Error(`Email scan limit must be a whole number from ${MIN_EMAIL_SCAN_LIMIT} to ${MAX_EMAIL_SCAN_LIMIT}.`)
   }
 
   const response = await authenticatedFetch('/api/emails/analyze', {

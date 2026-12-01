@@ -9,9 +9,9 @@ import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { EmailArchive } from '../src/emailArchive.js'
-import { resolveConnectionStoreKey } from '../src/connectionStore.js'
+import { ConnectionTokenStore, resolveConnectionStoreKey } from '../src/connectionStore.js'
 
-test('authenticated archive survives backend restart and stays isolated by account', async () => {
+test('authenticated archive survives restart and scans up to 100 emails', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ontrack-archive-api-'))
   const authServer = createServer((request, response) => {
     const token = request.headers.authorization
@@ -26,6 +26,7 @@ test('authenticated archive survives backend restart and stays isolated by accou
   const address = authServer.address()
   assert.ok(address && typeof address !== 'string')
   const key = await resolveConnectionStoreKey(join(directory, '.ontrack-data', 'connections'), '')
+  await new ConnectionTokenStore(join(directory, '.ontrack-data', 'connections'), key).set('gmail', 'user-one', 'test-refresh')
   await new EmailArchive(join(directory, '.ontrack-data', 'email-archive'), key).merge('user-one', [{
     id: 'one', threadId: null, sender: 'sender@example.test', subject: 'private',
     receivedAt: '2026-01-01T00:00:00Z', read: false, body: 'private body',
@@ -43,13 +44,17 @@ test('authenticated archive survives backend restart and stays isolated by accou
   let child: ChildProcess | undefined
   const start = async () => {
     const loader = createRequire(import.meta.url).resolve('tsx')
-    child = spawn(process.execPath, ['--import', pathToFileURL(loader).href, resolve('src', 'index.ts')], {
+    child = spawn(process.execPath, [
+      '--import', pathToFileURL(loader).href,
+      '--import', pathToFileURL(resolve('tests', 'fixtures', 'mock-email-scan.mjs')).href,
+      resolve('src', 'index.ts')
+    ], {
       cwd: directory,
       env: {
         ...process.env, CONNECTION_STORE_KEY: '', PORT: String(port),
         SUPABASE_URL: `http://127.0.0.1:${address.port}`, SUPABASE_ANON_KEY: 'test-key',
         GOOGLE_CLIENT_ID: 'test', GOOGLE_CLIENT_SECRET: 'test', GOOGLE_REDIRECT_URI: 'http://localhost/callback',
-        GEMINI_API_KEY: 'test', GEMINI_MODEL: 'test'
+        GEMINI_API_KEY: 'test', GEMINI_MODEL: 'test', GEMINI_BATCH_SIZE: '10'
       },
       stdio: ['ignore', 'pipe', 'pipe']
     })
@@ -95,6 +100,31 @@ test('authenticated archive survives backend restart and stays isolated by accou
     await stop()
     await start()
     assert.equal(((await (await request('user-one')).json()) as { emails: { id: string }[] }).emails[0]?.id, 'one')
+
+    const scan = (maxResults: number) => fetch(`http://127.0.0.1:${port}/api/emails/analyze`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer user-one', 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+      body: JSON.stringify({ maxResults })
+    })
+    const rejected = await scan(101)
+    assert.equal(rejected.status, 400)
+    assert.match(((await rejected.json()) as { error: string }).error, /10 to 100/)
+    const accepted = await scan(100)
+    assert.equal(accepted.status, 200)
+    const events = (await accepted.text()).trim().split('\n').map((line) => JSON.parse(line) as {
+      type: string; completed?: number; total?: number; emails?: { id: string }[]
+    })
+    const progress = events.filter((event) => event.type === 'progress')
+    assert.equal(progress.length, 11)
+    assert.equal(progress[0]?.total, 10)
+    assert.equal(progress.at(-1)?.completed, 10)
+    assert.equal(events.at(-1)?.type, 'result')
+    assert.equal(events.at(-1)?.emails?.length, 100)
+    assert.equal(((await (await request('user-one')).json()) as { emails: { id: string }[] }).emails.length, 100)
+    const rescan = (await (await scan(100)).text()).trim().split('\n').map((line) => JSON.parse(line) as { type: string; emails?: unknown[] })
+    assert.equal(rescan.filter((event) => event.type === 'progress').length, 0)
+    assert.equal(rescan.at(-1)?.emails?.length, 100)
+    assert.deepEqual(await (await request('user-two')).json(), { emails: [] })
   } finally {
     await stop()
     await new Promise<void>((done, fail) => authServer.close((error) => error ? fail(error) : done()))

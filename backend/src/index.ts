@@ -257,8 +257,8 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
 
   const requestedLimit = req.body?.maxResults
   const maxResults = requestedLimit === undefined ? 20 : Number(requestedLimit)
-  if (!Number.isInteger(maxResults) || maxResults < 10 || maxResults > 50) {
-    res.status(400).json({ error: 'maxResults must be an integer from 10 to 50.' })
+  if (!Number.isInteger(maxResults) || maxResults < 10 || maxResults > 100) {
+    res.status(400).json({ error: 'maxResults must be an integer from 10 to 100.' })
     return
   }
 
@@ -276,8 +276,11 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
   try {
     const gmail = createGmailClient(refreshToken)
     const emails = await fetchRecentEmails(gmail, maxResults)
-    const analyses = await analyzeEmails(
-      emails,
+    // Emails already in the archive keep their saved analysis; only new ones go to Gemini.
+    const archivedById = new Map((await emailArchive.get(userId)).map((email) => [email.id, email]))
+    const newEmails = emails.filter((email) => !archivedById.has(email.id))
+    const analyses = newEmails.length === 0 ? [] : await analyzeEmails(
+      newEmails,
       streamProgress ? (progress) => { sendEvent({ type: 'progress', ...progress }) } : undefined,
       streamProgress && req.body?.includeActivity === true
         ? (message) => { sendEvent({ type: 'activity', message }) }
@@ -285,11 +288,13 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
     )
     const analysisById = new Map(analyses.map((analysis) => [analysis.id, analysis]))
     const analyzedEmails = emails.map((email) => {
+      const archived = archivedById.get(email.id)
+      if (archived) return archived
       const analysis = analysisById.get(email.id)
       if (!analysis) throw new Error('Email analysis is incomplete.')
       return { ...email, ...analysis }
     })
-    await emailArchive.merge(userId, analyzedEmails)
+    await emailArchive.merge(userId, analyzedEmails.filter((email) => !archivedById.has(email.id)))
     const result = { emails: analyzedEmails }
     if (streamProgress) {
       sendEvent({ type: 'result', ...result })

@@ -33,7 +33,7 @@ import {
   type EmailSort,
 } from './inbox/types'
 import { analyzeGmail, getSavedGmailAnalyses, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
-import { getEmailScanLimit } from '../services/emailScanLimit'
+import { getEmailScanLimit, MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from '../services/emailScanLimit'
 import { saveGmailCommitmentSuggestions } from '../services/gmailCommitmentSuggestions'
 
 type InboxProps = {
@@ -638,7 +638,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           <strong>Live Gmail analysis</strong>
           <span>
             {gmailAnalyses === null
-              ? 'Choose a scan size from 10 to 50 in Premium. Analyzed emails are saved encrypted on this backend.'
+              ? `Choose a scan size from ${MIN_EMAIL_SCAN_LIMIT} to ${MAX_EMAIL_SCAN_LIMIT} in Premium. Analyzed emails are saved encrypted on this backend.`
               : `Showing ${emails.length} saved Gmail messages. The newest 100 analyzed messages are stored encrypted on this backend.`}
           </span>
         </div>

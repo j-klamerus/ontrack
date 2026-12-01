@@ -1,5 +1,6 @@
 import { Mail } from 'lucide-react'
 import type { UserProfile } from '../../types/user'
+import { MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from '../../services/emailScanLimit'
 
 type GmailConnectionCardProps = {
   user: UserProfile
@@ -25,8 +26,8 @@ function GmailConnectionCard({ user, connected, busy, error, onConnect }: GmailC
             </span>
           </div>
           <p className="gmail-connection-description">
-            Choose a scan size from 10 to 50 in Premium. Gmail is read-only, and email bodies
-            aren&apos;t saved. Dated commitments are sent to Commitments for your review.
+            Choose a scan size from {MIN_EMAIL_SCAN_LIMIT} to {MAX_EMAIL_SCAN_LIMIT} in Premium. Gmail is read-only;
+            analyzed emails are saved encrypted on this backend. Dated commitments are sent to Commitments for your review.
           </p>
           <section className="gmail-account-profile" aria-labelledby="student-profile-heading">
             <div className="gmail-account-profile-heading">

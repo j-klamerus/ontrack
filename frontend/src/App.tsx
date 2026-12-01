@@ -17,6 +17,8 @@ import Calendar from './pages/Calendar'
 import Settings from './pages/Settings'
 import PremiumFeatures from './pages/PremiumFeatures'
 import ResizeHandle from './components/ResizeHandle'
+import SetupGuide from './components/SetupGuide'
+import { clearSetupResume, readSetupResume, type SetupStep } from './services/setupGuide'
 import { getDashboardSuggestions } from './services/dashboardSuggestions'
 import { getUserProfile, SETTINGS_STORAGE_KEY } from './services/user'
 import { getUserDataItem } from './services/userData'
@@ -79,6 +81,10 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     summary: GmailScanSummary
   } | null>(null)
   const [navigationError, setNavigationError] = useState<string | null>(null)
+  const [setupStep, setSetupStep] = useState<SetupStep | null>(() =>
+    initialPage === 'Settings' ? readSetupResume() : null
+  )
+  const [settingsRevision, setSettingsRevision] = useState(0)
   const [plannerPageChanges, setPlannerPageChanges] = useState<PlannerPageChanges>({
     calendar: false,
     commitments: false
@@ -98,6 +104,10 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     observer.observe(layout)
     setLayoutWidth(layout.clientWidth)
     return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    clearSetupResume()
   }, [])
 
   useEffect(() => {
@@ -186,6 +196,12 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     navigateToPage('Commitments')
   }
 
+  const closeSetupGuide = () => {
+    setSetupStep(null)
+    // Remount Settings so it reflects any connection or calendar change made in the guide.
+    setSettingsRevision((revision) => revision + 1)
+  }
+
   const handleLogOut = () => {
     if (currentPage === 'Settings' && settingsDirty) {
       setPendingSettingsExit({ type: 'logout' })
@@ -241,8 +257,10 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     ),
     Settings: (
       <Settings
+        key={settingsRevision}
         user={profile}
         userId={user.id}
+        onStartSetup={() => setSetupStep('welcome')}
         onDirtyChange={setSettingsDirty}
         onLogOut={handleLogOut}
         onThemeChange={(isDark) => setTheme(isDark ? 'dark' : 'light')}
@@ -354,6 +372,14 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
           {pages[currentPage]}
         </div>
       </main>
+      {setupStep && (
+        <SetupGuide
+          userId={user.id}
+          initialStep={setupStep}
+          onNavigate={navigateToPage}
+          onClose={closeSetupGuide}
+        />
+      )}
     </div>
   )
 }

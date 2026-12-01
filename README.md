@@ -119,7 +119,7 @@ Gmail and Google Calendar refresh tokens are saved by the backend in `backend/.o
 
 ### Saved analyzed emails
 
-The backend keeps the newest 100 analyzed Gmail messages per On Track account, including their fetched text and Gemini results, encrypted in `backend/.ontrack-data/email-archive`. A successful scan updates previously saved messages by Gmail ID and adds new ones; older saved messages beyond 100 are removed. Messages without a usable date sort last. This is a local archive of messages actually scanned, not a full Gmail backup.
+The backend keeps the newest 100 analyzed Gmail messages per On Track account, including their fetched text and Gemini results, encrypted in `backend/.ontrack-data/email-archive`. A successful scan keeps the saved analysis of messages already in the archive (they are not sent to Gemini again) and analyzes only new ones, matched by Gmail ID; older saved messages beyond 100 are removed. Messages without a usable date sort last. This is a local archive of messages actually scanned, not a full Gmail backup.
 
 The archive uses the connection-store encryption key described above. The backend must be running to load it; it survives navigation, sign-out and backend restarts, but is not synchronized to other machines. The key is on the same machine by default, so encryption does not protect against someone who can access both the key and data. Changing or losing the key makes existing archives unreadable; an error is shown rather than overwriting them. Deleting the `email-archive` directory removes all locally saved email archives, not the messages in Gmail or saved planner suggestions. This directory is gitignored.
 
@@ -129,6 +129,18 @@ Calendar tests use mocked Google and Supabase responses, they do not verify a li
 - `npx tsx --test tests\calendar.test.mjs tests\calendar-selection-api.test.mjs` (from `backend`): calendar choices are saved per user and resets are respected; timed events convert to the user's time zone while all-day dates are kept; sync records avoid duplicates; and the API authenticates users, saves selections, and returns normalized Google events.
 - `node --test tests\google-calendar-selection.test.mjs` (from `frontend`): an older browser calendar choice migrates to the backend once without overwriting a backend choice or reset, and the default calendar is chosen correctly.
 - `node --test tests\gmail-inbox.test.mjs tests\gmail-oauth-session.test.mjs` (from `frontend`): the analysis progress stream is parsed correctly, Mark all read stays available, and both Google connections return to Settings.
+
+### Setup guide
+
+Settings has a **Setup guide** button that walks through first-time setup. It checks your real connection status at each step, so anything already connected is shown as connected and you can simply continue (or reconnect).
+
+1. **Gmail** and **Google Calendar:** connect each one, or skip and connect later. For Calendar you can also choose which calendar On Track uses; the choice is saved immediately.
+2. **Tour:** a small card in the corner moves through Dashboard, Inbox, Commitments, Calendar, Premium and Settings, opening each real page while it explains how it works.
+3. **Summary:** shows the current Gmail and Calendar status.
+
+Connecting leaves the app for Google. The guide saves its place in the tab (for up to 10 minutes) and reopens on the same step when you return to Settings. Close it at any time with the X or Escape. Save or discard pending Settings changes before starting it.
+
+Frontend tests (from `frontend`): `node --test tests\setup-guide.test.mjs` (resume handling, step order, and the guide and Settings button render).
 
 ### Test Everything is working Properly
 
@@ -149,7 +161,7 @@ This runs ESLint on the frontend code and can help catch common issues while dev
 
 After connecting Gmail, On Track returns you to Settings. If Google revokes access, the next scan asks you to reconnect Gmail.
 
-The Inbox loads saved analyzed messages rather than bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–50; default 20); these are merged into the newest 100 previously analyzed messages. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
+The Inbox loads saved analyzed messages rather than bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–100; default 20); these are merged into the newest 100 previously analyzed messages. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
 
 During Gmail analysis, the batch counter shows completed original batches; the per-batch animation is only an estimate. Status messages show when requests are retried, a batch is split, or the fallback model is used.
 On wider screens, drag the divider between the Inbox list and message details to resize them. The focused divider also supports the left and right arrow keys, Home, and End. The split resets when you leave Inbox; on narrower screens, the panels remain stacked.

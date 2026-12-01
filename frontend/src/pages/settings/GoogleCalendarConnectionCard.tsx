@@ -128,8 +128,8 @@ function GoogleCalendarConnectionCard({ selectedCalendarId, selectionLoading, se
         Connect a Google account to authorize On Track to view and manage your calendar events.
       </p>
       <p className="field-note">
-        Local prototype: the backend keeps tokens in memory, so reconnect after restarting it. Disconnecting here
-        removes the local connection; revoke Google access separately in your Google Account if needed.
+        The backend saves this connection encrypted on its machine, so it survives restarts. Disconnecting here
+        removes the saved connection; revoke Google access separately in your Google Account if needed.
       </p>
 
       {isConnected && calendars.length > 0 && (
