@@ -88,7 +88,7 @@ function EmailListPanel({
               type="button"
               className="action-button scan-emails-button"
               onClick={onScanEmails}
-              disabled={isScanning || emails.length === 0}
+              disabled={isScanning}
             >
               <Search size={15} aria-hidden="true" />
               {isScanning ? 'Scanning...' : hasScanResults ? 'Rescan emails' : 'Scan emails'}
