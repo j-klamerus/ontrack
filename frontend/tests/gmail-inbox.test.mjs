@@ -4,6 +4,91 @@ import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+test('inbox divider exposes keyboard-accessible separator semantics for the message list', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { default: InboxSplit } = await server.ssrLoadModule('/src/pages/inbox/InboxSplit.tsx')
+    const html = renderToStaticMarkup(createElement(InboxSplit, {
+      list: createElement('aside', { id: 'inbox-message-list' }),
+      detail: createElement('main')
+    }))
+    assert.match(html, /role="separator"/)
+    assert.match(html, /tabindex="0"/)
+    assert.match(html, /aria-label="Resize inbox list"/)
+    assert.match(html, /aria-controls="inbox-message-list"/)
+    const min = Number(html.match(/aria-valuemin="(\d+)"/)?.[1])
+    const max = Number(html.match(/aria-valuemax="(\d+)"/)?.[1])
+    const value = Number(html.match(/aria-valuenow="(\d+)"/)?.[1])
+    assert.ok(min <= value && value <= max)
+  } finally {
+    await server.close()
+  }
+})
+
+test('loads the authenticated email archive and surfaces storage errors', async () => {
+  process.env.VITE_SUPABASE_URL = 'https://test.invalid'
+  process.env.VITE_SUPABASE_ANON_KEY = 'test-key'
+  const originalFetch = globalThis.fetch
+  const email = {
+    id: 'one', threadId: null, sender: 'sender@example.edu', subject: 'Test',
+    receivedAt: null, read: false, body: 'Test', summary: 'Test', priority: 'Low',
+    important: false, spamLikelihood: 0, signals: ['General'], commitments: []
+  }
+  let fail = false
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /\/api\/emails\/archive$/)
+    assert.equal(init.headers.Authorization, 'Bearer signed-in-user')
+    return fail ? Response.json({ error: 'Storage unavailable' }, { status: 500 }) : Response.json({ emails: [email] })
+  }
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { getSupabaseClient } = await server.ssrLoadModule('/src/services/supabase.ts')
+    getSupabaseClient().auth.getSession = async () => ({ data: { session: { access_token: 'signed-in-user' } }, error: null })
+    const { getSavedGmailAnalyses } = await server.ssrLoadModule('/src/services/gmailAnalysis.ts')
+    assert.deepEqual(await getSavedGmailAnalyses(), [email])
+    fail = true
+    await assert.rejects(getSavedGmailAnalyses(), /Storage unavailable/)
+  } finally {
+    await server.close()
+    globalThis.fetch = originalFetch
+    delete process.env.VITE_SUPABASE_URL
+    delete process.env.VITE_SUPABASE_ANON_KEY
+  }
+})
+
+test('scans a full inbox in bounded requests and preserves global result ordering', async () => {
+  const originalFetch = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (_url, init) => {
+    const payload = JSON.parse(init.body)
+    requests.push(payload.emails)
+    return Response.json({
+      results: payload.emails.map((email) => ({
+        emailId: email.id, labels: [], groupId: 'other', groupLabel: 'Other',
+        groupOrder: email.id % 2, priority: null, spamDetected: false
+      }))
+    })
+  }
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { evaluateEmailRules } = await server.ssrLoadModule('/src/services/emailRuleEvaluation.ts')
+    const emails = Array.from({ length: 100 }, (_, id) => ({
+      id, sender: 'sender', email: 'sender@example.edu', subject: 'subject',
+      body: 'body', date: new Date(Date.UTC(2026, 0, 1, 0, id)).toISOString()
+    }))
+    const results = await evaluateEmailRules(emails, [], [])
+    assert.equal(requests.length, 10)
+    assert.ok(requests.every((batch) => batch.length === 10))
+    assert.deepEqual(results.map((item) => item.emailId), [
+      ...Array.from({ length: 50 }, (_, index) => 98 - index * 2),
+      ...Array.from({ length: 50 }, (_, index) => 99 - index * 2)
+    ])
+  } finally {
+    await server.close()
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('live Gmail analyses map into stable, displayable Inbox messages', async () => {
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
   try {

@@ -17,7 +17,7 @@
 .sidebar {
   position: sticky;
   top: 0;
-  width: 300px;
+  width: var(--sidebar-width, 300px);
   height: 100vh;
   height: 100dvh;
   min-height: 0;
@@ -30,6 +30,39 @@
   background: linear-gradient(180deg, #153a56 0%, #102d43 100%);
   border-right: 1px solid #0e293d;
   box-shadow: 8px 0 24px rgba(19, 48, 72, 0.08);
+}
+
+.sidebar-resize-handle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: -12px;
+  width: 24px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebar-resize-handle::after {
+  content: '';
+  width: 4px;
+  height: 48px;
+  border-radius: 999px;
+  background: #a4b7c8;
+}
+
+.sidebar-resize-handle:hover::after,
+.sidebar-resize-handle.is-dragging::after,
+.sidebar-resize-handle:focus-visible::after {
+  background: #61aaf2;
+}
+
+.sidebar-resize-handle:focus-visible {
+  outline: 2px solid #61aaf2;
+  outline-offset: -2px;
 }
 
 .logo {
@@ -253,6 +286,10 @@
   .sidebar {
     width: 72px;
     padding: 20px 8px;
+  }
+
+  .sidebar-resize-handle {
+    display: none;
   }
 
   .logo {

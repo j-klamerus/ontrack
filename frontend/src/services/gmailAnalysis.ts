@@ -70,6 +70,14 @@ export async function startGmailConnection(): Promise<string> {
   return body.authorizationUrl
 }
 
+export async function getSavedGmailAnalyses(): Promise<GmailAnalysis[]> {
+  const body = await readApiJson(await authenticatedFetch('/api/emails/archive'))
+  if (!Array.isArray(body.emails) || !body.emails.every(isGmailAnalysis)) {
+    throw new Error('The saved email archive response was invalid.')
+  }
+  return body.emails
+}
+
 export async function analyzeGmail(
   maxResults = 20,
   onProgress?: (progress: GmailAnalysisProgress) => void,
@@ -158,7 +166,7 @@ export async function readGmailAnalysisStream(
   }
 }
 
-/** Converts live Gmail analysis into the existing Inbox model without persisting message content. */
+/** Converts Gmail analysis into the existing Inbox model. */
 export function toStudentEmails(analyses: GmailAnalysis[]): StudentEmail[] {
   const usedIds = new Set<number>()
 

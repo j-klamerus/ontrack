@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import '../styles/Inbox.css'
 import EmailListPanel from './inbox/EmailListPanel'
 import MessageDetailPanel from './inbox/MessageDetailPanel'
+import InboxSplit from './inbox/InboxSplit'
 import { saveEmailReadStates, saveEmailReadState } from '../services/emails'
 import { getEmailRules } from '../services/emailRules'
 import { getEmailPriorityRules } from '../services/emailPriorityRules'
@@ -31,7 +32,7 @@ import {
   signalOptions,
   type EmailSort,
 } from './inbox/types'
-import { analyzeGmail, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
+import { analyzeGmail, getSavedGmailAnalyses, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
 import { getEmailScanLimit } from '../services/emailScanLimit'
 import { saveGmailCommitmentSuggestions } from '../services/gmailCommitmentSuggestions'
 
@@ -82,10 +83,10 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   useEffect(() => {
     let isMounted = true
 
-    // Load Inbox settings without populating the list with bundled demo messages.
     const loadInbox = async () => {
       try {
-        const loadedEmails: StudentEmail[] = []
+        const savedAnalyses = await getSavedGmailAnalyses()
+        const loadedEmails = toStudentEmails(savedAnalyses)
         const loadedRules = getEmailRules()
         const loadedPriorityRules = getEmailPriorityRules()
         const loadedSpamSettings = getEmailSpamSettings()
@@ -140,6 +141,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         setViewPersistenceError(loadedViewError)
         setScanPersistenceError(loadedScanError)
         setEmails(loadedEmails)
+        setGmailAnalyses(savedAnalyses.length > 0 ? savedAnalyses : null)
         setViewState(loadedViewState)
         setEmailRules(loadedRules)
         setPriorityRules(loadedPriorityRules)
@@ -569,7 +571,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         setGmailProgress(progress)
         setGmailActivity(null)
       }, setGmailActivity)
-      const liveEmails = toStudentEmails(analyses)
+      const savedAnalyses = await getSavedGmailAnalyses()
+      const liveEmails = toStudentEmails(savedAnalyses)
       onGmailScanComplete({
         totalEmails: analyses.length,
         highPriorityEmails: analyses.filter((analysis) => analysis.priority === 'High').length
@@ -597,7 +600,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         selectedId: liveEmails[0]?.id ?? null
       }
       setEmails(liveEmails)
-      setGmailAnalyses(analyses)
+      setGmailAnalyses(savedAnalyses)
       setRuleEvaluations(null)
       setClassificationCleared(false)
       setScanSignature(null)
@@ -635,8 +638,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           <strong>Live Gmail analysis</strong>
           <span>
             {gmailAnalyses === null
-              ? 'Choose a scan size from 10 to 50 in Premium. Email bodies and full analysis are not saved; dated commitment suggestions are saved for your review.'
-              : `Showing ${emails.length} live Gmail messages. Email bodies are not saved; extracted dated commitments are available for review.`}
+              ? 'Choose a scan size from 10 to 50 in Premium. Analyzed emails are saved encrypted on this backend.'
+              : `Showing ${emails.length} saved Gmail messages. The newest 100 analyzed messages are stored encrypted on this backend.`}
           </span>
         </div>
         <button type="button" className="action-button" onClick={handleAnalyzeGmail} disabled={isAnalyzingGmail}>
@@ -672,8 +675,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       )}
       {gmailAnalysisError && <p className="gmail-analysis-error" role="alert">{gmailAnalysisError}</p>}
       {gmailPlannerMessage && <p className="gmail-analysis-status" role="status">{gmailPlannerMessage}</p>}
-      <div className="inbox-shell">
-        <EmailListPanel
+      <InboxSplit
+        list={<EmailListPanel
           emails={emails}
           filteredEmails={filteredEmails}
           emailGroups={emailGroups}
@@ -703,9 +706,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           onClearFilters={clearSearchFilters}
           onMarkAllRead={markAllRead}
           onScanEmails={scanEmails}
-        />
-
-        <MessageDetailPanel
+        />}
+        detail={<MessageDetailPanel
           email={selectedEmail}
           isScanned={hasCategoryPriorityResults}
           suggestedReply={suggestedReply}
@@ -716,8 +718,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           onGenerateReply={handleGenerateReply}
           onResolveReply={handleResolveReply}
           onSaveReply={handleSaveReply}
-        />
-      </div>
+        />}
+      />
     </section>
   )
 }

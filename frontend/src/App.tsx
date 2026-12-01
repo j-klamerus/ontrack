@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '@supabase/supabase-js'
 import {
   LayoutDashboard,
@@ -16,6 +16,7 @@ import Commitments from './pages/Commitments'
 import Calendar from './pages/Calendar'
 import Settings from './pages/Settings'
 import PremiumFeatures from './pages/PremiumFeatures'
+import ResizeHandle from './components/ResizeHandle'
 import { getDashboardSuggestions } from './services/dashboardSuggestions'
 import { getUserProfile, SETTINGS_STORAGE_KEY } from './services/user'
 import { getUserDataItem } from './services/userData'
@@ -57,6 +58,14 @@ type AppProps = {
 }
 
 function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps) {
+  const layoutRef = useRef<HTMLDivElement>(null)
+  const [layoutWidth, setLayoutWidth] = useState(0)
+  const [sidebarWidth, setSidebarWidth] = useState(300)
+  const maxSidebarWidth = layoutWidth ? Math.max(220, Math.min(420, layoutWidth - 320)) : 420
+  const displayedSidebarWidth = Math.min(sidebarWidth, maxSidebarWidth)
+  const layoutStyle: CSSProperties & { '--sidebar-width': string } = {
+    '--sidebar-width': `${displayedSidebarWidth}px`
+  }
   const profile = getUserProfile(user)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [currentPage, setCurrentPage] = useState<Page>(initialPage)
@@ -81,6 +90,15 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
   const currentUserGmailSummary = scannedGmailSummary?.userId === user.id
     ? scannedGmailSummary.summary
     : null
+
+  useEffect(() => {
+    const layout = layoutRef.current
+    if (!layout) return
+    const observer = new ResizeObserver(() => setLayoutWidth(layout.clientWidth))
+    observer.observe(layout)
+    setLayoutWidth(layout.clientWidth)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -245,8 +263,8 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
   ]
 
   return (
-    <div className="app-layout">
-      <aside className="sidebar">
+    <div className="app-layout" ref={layoutRef} style={layoutStyle}>
+      <aside className="sidebar" id="app-sidebar">
         <div className="logo">On Track</div>
 
         <nav className="navigation">
@@ -315,6 +333,15 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
             <span>Settings</span>
           </button>
         </div>
+        <ResizeHandle
+          className="sidebar-resize-handle"
+          label="Resize sidebar"
+          controls="app-sidebar"
+          width={displayedSidebarWidth}
+          minWidth={220}
+          maxWidth={maxSidebarWidth}
+          onWidthChange={setSidebarWidth}
+        />
       </aside>
 
       <main className="main-content">

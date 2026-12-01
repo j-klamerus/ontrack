@@ -76,7 +76,7 @@ function EmailListPanel({
   onScanEmails
 }: EmailListPanelProps) {
   return (
-    <aside className="email-list-panel">
+    <aside className="email-list-panel" id="inbox-message-list">
       <div className="inbox-toolbar">
         <div className="inbox-toolbar-heading">
           <div>

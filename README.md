@@ -43,12 +43,14 @@ Restart Vite after changing this file. In Supabase, enable the Email provider fo
 
 The dashboard and Student Profile show details from the signed-in account. Profile fields are read-only; email/password accounts do not provide a name during registration, so the dashboard uses the email address when no name is available.
 
+On wider screens, drag the handle on the sidebar's right edge to resize it, or focus the handle and use the arrow keys, Home, and End. The width remains while navigating and resets after signing out or reloading. On narrow screens the compact sidebar remains fixed.
+
 ### Set Up Supabase User Data
 1. In the Supabase dashboard for the project configured in `frontend/.env`, open **SQL Editor**.
 2. Run the migration in `supabase/migrations/20261123200000_user_app_data.sql`. It creates `public.user_app_data` and row-level security policies that allow authenticated users to access only their own rows.
 3. Restart Vite. User-owned planner changes, settings, categories, rules, and review state will load from Supabase and sync as they are changed.
 
-The browser keeps a per-account cache so the app can work across page reloads. If a cloud save fails, On Track displays an error and offers a retry; signing out waits for pending saves. On first sign-in, existing unscoped browser data is offered for import rather than silently assigned to an account. Bundled demo email/calendar fixtures are not copied to Supabase or shown in the planner. Gmail OAuth tokens and Gmail message bodies are not stored in this table. The Inbox starts empty and only displays messages fetched through **Analyze Gmail**; fetched messages and full Gemini analyses stay in the Inbox page state and are not saved, so fetch them again after leaving Inbox or reloading. Dashboard email totals reflect the latest Gmail scan in the current app session and are cleared on sign-out. Commitments and local calendar events use only the signed-in user's saved items and reviewed Gmail suggestions. The Gmail connection is read-only and does not add events to Google Calendar. Google Calendar selection, sync metadata, and Google refresh tokens (encrypted) remain in the backend-local prototype store (`backend/.ontrack-data`), not Supabase. Never put a Supabase service-role key in the frontend.
+The browser keeps a per-account cache so the app can work across page reloads. If a cloud save fails, On Track displays an error and offers a retry; signing out waits for pending saves. On first sign-in, existing unscoped browser data is offered for import rather than silently assigned to an account. Bundled demo email/calendar fixtures are not copied to Supabase or shown in the planner. Gmail OAuth tokens and Gmail message bodies are not stored in this table. The Inbox loads previously analyzed messages from the encrypted backend-local archive described below. Dashboard email totals reflect the latest Gmail scan in the current app session and are cleared on sign-out. Commitments and local calendar events use only the signed-in user's saved items and reviewed Gmail suggestions. The Gmail connection is read-only and does not add events to Google Calendar. Google Calendar selection, sync metadata, Google refresh tokens, and analyzed emails remain in the backend-local prototype store (`backend/.ontrack-data`), not Supabase. Never put a Supabase service-role key in the frontend.
 
 
 ### Setup the Backend
@@ -111,11 +113,17 @@ Gmail and Google Calendar refresh tokens are saved by the backend in `backend/.o
 
 - **Encryption key:** set `CONNECTION_STORE_KEY` in `backend/.env`, or leave it blank and the backend creates `backend/.ontrack-data/connections/connection-store.key` on first run. No setup is needed for teammates.
 - **Git:** `backend/.ontrack-data/` is ignored; never commit it or the key.
-- **Per machine:** each developer connects once on their own machine. Deleting `.ontrack-data/connections` or changing the key disconnects everyone (they simply reconnect).
+- **Per machine:** each developer connects once on their own machine. Deleting `.ontrack-data/connections` or changing the key disconnects everyone. The same key also protects saved email archives; see the warning below before changing or deleting it.
 - **Revoked access:** if Google rejects a stored token (for example access was removed at myaccount.google.com/permissions), the token is deleted and the app asks you to reconnect.
 - **Limits:** this is a local prototype store. It suits development, not hosts with disks that reset on deploy; a shared database could replace `backend/src/connectionStore.ts` later.
 
-Back-end tests (from `backend`): `npx tsx --test tests\connection-store.test.ts tests\gemini-batching.test.ts tests\calendar.test.mjs tests\calendar-selection-api.test.mjs`.
+### Saved analyzed emails
+
+The backend keeps the newest 100 analyzed Gmail messages per On Track account, including their fetched text and Gemini results, encrypted in `backend/.ontrack-data/email-archive`. A successful scan updates previously saved messages by Gmail ID and adds new ones; older saved messages beyond 100 are removed. Messages without a usable date sort last. This is a local archive of messages actually scanned, not a full Gmail backup.
+
+The archive uses the connection-store encryption key described above. The backend must be running to load it; it survives navigation, sign-out and backend restarts, but is not synchronized to other machines. The key is on the same machine by default, so encryption does not protect against someone who can access both the key and data. Changing or losing the key makes existing archives unreadable; an error is shown rather than overwriting them. Deleting the `email-archive` directory removes all locally saved email archives, not the messages in Gmail or saved planner suggestions. This directory is gitignored.
+
+Back-end tests (from `backend`): `npx tsx --test tests\email-archive-api.test.ts tests\email-archive.test.ts tests\connection-store.test.ts tests\gemini-batching.test.ts tests\calendar.test.mjs tests\calendar-selection-api.test.mjs`.
 
 Calendar tests use mocked Google and Supabase responses, they do not verify a live Google connection (test live connection with actual Google account with calendar and events):
 - `npx tsx --test tests\calendar.test.mjs tests\calendar-selection-api.test.mjs` (from `backend`): calendar choices are saved per user and resets are respected; timed events convert to the user's time zone while all-day dates are kept; sync records avoid duplicates; and the API authenticates users, saves selections, and returns normalized Google events.
@@ -128,7 +136,7 @@ Calendar tests use mocked Google and Supabase responses, they do not verify a li
 
 - `backend/src/index.ts` defines HTTP routes, verifies the Supabase bearer session, starts/completes Gmail OAuth, streams analysis progress, and connects the services.
 - `backend/src/googleCalendar.ts` holds the Google Calendar OAuth and API routes.
-- `backend/src/connectionStore.ts` and `backend/src/connections.ts` store encrypted Google refresh tokens for Gmail and Calendar.
+- `backend/src/connectionStore.ts`, `backend/src/connections.ts`, and `backend/src/emailArchive.ts` handle encrypted local Google connections and analyzed emails.
 - `backend/src/services/gmail.ts` lists Gmail message IDs, fetches full message resources, decodes MIME bodies, and normalizes message metadata.
 - `backend/src/services/gemini.ts` defines the analysis data shape, Gemini JSON schema and prompt, batches requests, retries, falls back to another model, calls `generateContent`, then validates the response.
 - `frontend/src/services/gmailAnalysis.ts` attaches the signed-in Supabase access token to backend requests, reads the progress stream, and validates the response shape.
@@ -141,10 +149,11 @@ This runs ESLint on the frontend code and can help catch common issues while dev
 
 After connecting Gmail, On Track returns you to Settings. If Google revokes access, the next scan asks you to reconnect Gmail.
 
-The Inbox starts empty rather than showing bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–50; default 20); only those fetched messages appear in the Inbox. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
+The Inbox loads saved analyzed messages rather than bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–50; default 20); these are merged into the newest 100 previously analyzed messages. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
 
 During Gmail analysis, the batch counter shows completed original batches; the per-batch animation is only an estimate. Status messages show when requests are retried, a batch is split, or the fallback model is used.
-The Inbox's **Mark all read** button changes the current On Track view only; Gmail remains unchanged, and the read status resets when messages are fetched again.
+On wider screens, drag the divider between the Inbox list and message details to resize them. The focused divider also supports the left and right arrow keys, Home, and End. The split resets when you leave Inbox; on narrower screens, the panels remain stacked.
+The Inbox's **Mark all read** button changes the current On Track view only; Gmail remains unchanged, and the read status resets when leaving Inbox or fetching messages again.
 
 If Gemini returns invalid JSON or no analysis text, the backend logs the batch size, output limit, finish reason, and available token counts without logging email content.
 Set `GEMINI_BATCH_SIZE` in `backend/.env` to a positive whole number to change the maximum emails per Gemini request; leave it blank or unset to use the default of 10. Restart the backend after changing it. This does not change the total selected for a scan. If Gemini reaches its output limit or returns invalid JSON, the backend splits the batch and retries until it succeeds or a single email fails.
@@ -179,7 +188,7 @@ The response should contain `message: "Hello World!"`. This checks that the back
 4. Open **Inbox** and click **Analyze Gmail**. The Inbox should show the messages returned from Gmail; bundled sample messages are not displayed.
 5. Click **Scan emails** to apply your rules, or **Refresh Gmail** to fetch and analyze the latest messages again.
 
-Gmail fetching and email-rule scanning require the backend to be running. Fetched messages are not persisted, so use **Analyze Gmail** again after reloading or leaving the Inbox.
+Gmail fetching, loading saved messages, and email-rule scanning require the backend to be running. Previously analyzed messages reload after navigating away or signing back in.
 
 ### LEGACY: Gemini Setup for the Separate `small-demo` Branch
 

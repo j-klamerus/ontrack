@@ -14,7 +14,7 @@ import {
   type RuleEvaluationEmail,
 } from './emailRuleEvaluator.js'
 import googleCalendarRouter, { isRevokedGrantError } from './googleCalendar.js'
-import { connectionStore } from './connections.js'
+import { connectionStore, emailArchive } from './connections.js'
 
 const {
   GOOGLE_CLIENT_ID,
@@ -219,8 +219,23 @@ app.get('/auth/google/callback', async (req, res) => {
   }
 })
 
+app.get('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
+  if (!req.userId) {
+    res.status(401).json({ error: 'Sign in to load saved emails.' })
+    return
+  }
+  res.set('Cache-Control', 'no-store')
+  try {
+    res.json({ emails: await emailArchive.get(req.userId) })
+  } catch (error) {
+    console.error('Email archive load failed:', error)
+    res.status(500).json({ error: 'Unable to load saved emails. Check backend storage and the connection store key.' })
+  }
+})
+
 /** Fetch a bounded Gmail batch and return Gemini's structured analysis. */
 app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'no-store')
   const userId = req.userId
   if (!userId) {
     res.status(401).json({ error: 'Sign in before analyzing email.' })
@@ -269,9 +284,13 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
         : undefined,
     )
     const analysisById = new Map(analyses.map((analysis) => [analysis.id, analysis]))
-    const result = {
-      emails: emails.map((email) => ({ ...email, ...analysisById.get(email.id) })),
-    }
+    const analyzedEmails = emails.map((email) => {
+      const analysis = analysisById.get(email.id)
+      if (!analysis) throw new Error('Email analysis is incomplete.')
+      return { ...email, ...analysis }
+    })
+    await emailArchive.merge(userId, analyzedEmails)
+    const result = { emails: analyzedEmails }
     if (streamProgress) {
       sendEvent({ type: 'result', ...result })
       res.end()

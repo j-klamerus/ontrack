@@ -35,7 +35,7 @@ const isEvaluationResult = (value: unknown): value is EmailRuleEvaluation =>
   (value.priority === null || isEmailPriority(value.priority)) &&
   typeof value.spamDetected === 'boolean'
 
-/** Sends all enabled rule data to the backend and validates the scan results. */
+/** Evaluates messages in bounded requests, then restores the backend's global ordering. */
 export async function evaluateEmailRules(
   emails: StudentEmail[],
   rules: EmailRule[],
@@ -43,12 +43,34 @@ export async function evaluateEmailRules(
   spamRules: EmailSpamRule[] = [],
   blockedSenders: string[] = []
 ): Promise<EmailRuleEvaluation[]> {
+  const results: EmailRuleEvaluation[] = []
+  for (let offset = 0; offset < emails.length; offset += 10) {
+    results.push(...await evaluateEmailBatch(emails.slice(offset, offset + 10), rules, priorityRules, spamRules, blockedSenders))
+  }
+  const order = new Map(emails.map((email, index) => [email.id, index]))
+  const dates = new Map(emails.map((email) => [email.id, Date.parse(email.date) || 0]))
+  return results.sort((left, right) =>
+    left.groupOrder - right.groupOrder ||
+    (dates.get(right.emailId) ?? 0) - (dates.get(left.emailId) ?? 0) ||
+    (order.get(left.emailId) ?? 0) - (order.get(right.emailId) ?? 0))
+}
+
+async function evaluateEmailBatch(
+  emails: StudentEmail[],
+  rules: EmailRule[],
+  priorityRules: EmailPriorityRule[],
+  spamRules: EmailSpamRule[],
+  blockedSenders: string[]
+): Promise<EmailRuleEvaluation[]> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}/api/email-rules/evaluate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emails, rules, priorityRules, spamRules, blockedSenders })
+      body: JSON.stringify({
+        emails: emails.map(({ id, sender, email, subject, body, date }) => ({ id, sender, email, subject, body, date })),
+        rules, priorityRules, spamRules, blockedSenders
+      })
     })
   } catch {
     throw new Error(
