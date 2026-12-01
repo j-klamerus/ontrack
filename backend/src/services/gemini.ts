@@ -16,6 +16,18 @@ export type EmailAnalysis = {
 
 const signalValues = ['Assignment', 'Deadline', 'Exam', 'Meeting', 'Appointment', 'General'] as const
 const priorityValues = ['High', 'Medium', 'Low'] as const
+const defaultBatchSize = 10
+
+class RetryableGeminiResponseError extends Error {}
+
+function getBatchSize(): number {
+  const configured = process.env.GEMINI_BATCH_SIZE
+  if (configured === undefined || configured === '') return defaultBatchSize
+  if (!/^[1-9]\d*$/.test(configured) || !Number.isSafeInteger(Number(configured))) {
+    throw new Error('GEMINI_BATCH_SIZE must be a positive whole number.')
+  }
+  return Number(configured)
+}
 
 const responseSchema = {
   type: 'array',
@@ -179,6 +191,10 @@ ${JSON.stringify(promptEmails)}`
       totalTokenCount: typeof usage?.totalTokenCount === 'number' ? usage.totalTokenCount : null,
     })
   }
+  if (finishReason === 'MAX_TOKENS') {
+    logResponseDiagnostics()
+    throw new RetryableGeminiResponseError('Gemini reached the output token limit (MAX_TOKENS). Try a smaller batch.')
+  }
   if (!isObject(generatedText) || typeof generatedText.text !== 'string') {
     logResponseDiagnostics()
     const reason = finishReason ? ` (finish reason: ${finishReason})` : ''
@@ -189,8 +205,45 @@ ${JSON.stringify(promptEmails)}`
     return JSON.parse(generatedText.text) as unknown
   } catch {
     logResponseDiagnostics()
-    throw new Error('Gemini returned invalid JSON. Please retry the analysis.')
+    throw new RetryableGeminiResponseError('Gemini returned invalid JSON. Please retry the analysis.')
   }
+}
+
+async function analyzeBatch(emails: EmailForAnalysis[], apiKey: string, model: string): Promise<EmailAnalysis[]> {
+  let response: unknown
+  try {
+    response = await requestGemini(emails, apiKey, model)
+  } catch (error) {
+    if (!(error instanceof RetryableGeminiResponseError) || emails.length <= 1) throw error
+    const midpoint = Math.floor(emails.length / 2)
+    console.warn('Retrying Gemini analysis in smaller batches:', {
+      originalBatchSize: emails.length,
+      batchSizes: [midpoint, emails.length - midpoint],
+    })
+    const first = await analyzeBatch(emails.slice(0, midpoint), apiKey, model)
+    const second = await analyzeBatch(emails.slice(midpoint), apiKey, model)
+    return [...first, ...second]
+  }
+
+  const sourceIds = new Set(emails.map((email) => email.id))
+  const analyses = validateAnalyses(response, sourceIds)
+  const analysesById = new Map(analyses.map((analysis) => [analysis.id, analysis]))
+  const missingEmails = emails.filter((email) => !analysesById.has(email.id))
+
+  // Retry omitted messages individually so one difficult message cannot discard valid results.
+  for (const email of missingEmails) {
+    const [retry] = validateAnalyses(await requestGemini([email], apiKey, model), new Set([email.id]))
+    if (!retry) {
+      throw new Error('Gemini omitted a message in the batch and its individual retry. Try a smaller batch.')
+    }
+    analysesById.set(email.id, retry)
+  }
+
+  return emails.map((email) => {
+    const analysis = analysesById.get(email.id)
+    if (!analysis) throw new Error('Gemini did not return one analysis for each email after retries.')
+    return analysis
+  })
 }
 
 /** Send normalized emails to Gemini and return validated structured results. */
@@ -201,34 +254,13 @@ export async function analyzeEmails(emails: EmailForAnalysis[]): Promise<EmailAn
   const model = process.env.GEMINI_MODEL
   if (!apiKey || !model) throw new Error('Gemini is not configured on the backend.')
 
-  const analysesById = new Map<string, EmailAnalysis>()
-  const batchSize = 20
+  const batchSize = getBatchSize()
+  const analyses: EmailAnalysis[] = []
 
   for (let offset = 0; offset < emails.length; offset += batchSize) {
     const batch = emails.slice(offset, offset + batchSize)
-    const sourceIds = new Set(batch.map((email) => email.id))
-    const firstBatch = validateAnalyses(await requestGemini(batch, apiKey, model), sourceIds)
-    for (const analysis of firstBatch) {
-      analysesById.set(analysis.id, analysis)
-    }
-    const missingEmails = batch.filter((email) => !analysesById.has(email.id))
-
-    // Retry omitted messages individually so one difficult message cannot discard valid results.
-    for (const email of missingEmails) {
-      const [retry] = validateAnalyses(
-        await requestGemini([email], apiKey, model),
-        new Set([email.id]),
-      )
-      if (!retry) {
-        throw new Error('Gemini omitted a message in the batch and its individual retry. Try a smaller batch.')
-      }
-      analysesById.set(email.id, retry)
-    }
+    analyses.push(...await analyzeBatch(batch, apiKey, model))
   }
 
-  return emails.map((email) => {
-    const analysis = analysesById.get(email.id)
-    if (!analysis) throw new Error('Gemini did not return one analysis for each email after retries.')
-    return analysis
-  })
+  return analyses
 }

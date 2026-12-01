@@ -110,9 +110,10 @@ This runs ESLint on the frontend code and can help catch common issues while dev
 
 ### Gmail Inbox and Email Rules
 
-The Inbox starts empty rather than showing bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–50; default 20); only those fetched messages appear in the Inbox. Gemini analyzes batches of at most 20 messages to keep each request bounded. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
+The Inbox starts empty rather than showing bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–50; default 20); only those fetched messages appear in the Inbox. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
 
 If Gemini returns invalid JSON or no analysis text, the backend logs the batch size, output limit, finish reason, and available token counts without logging email content.
+Set `GEMINI_BATCH_SIZE` in `backend/.env` to a positive whole number to change the maximum emails per Gemini request; leave it blank or unset to use the default of 10. Restart the backend after changing it. This does not change the total selected for a scan. If Gemini reaches its output limit or returns invalid JSON, the backend splits the batch and retries until it succeeds or a single email fails.
 
 Category rules determine group order, unmatched messages appear under `Other`, and messages within each group are newest-first. Priority rules are checked separately: when multiple rules match, High takes precedence over Medium, then Low; saved rule order breaks ties. Emails with no matching priority rule stay unprioritized. Scan results for fetched Gmail messages are temporary and are not saved with the messages. Spam detection checks enabled content rules and exact blocked sender addresses. A detected match is shown in the Inbox and included in the **Spam** filter, but Gmail messages are never moved or changed.
 
