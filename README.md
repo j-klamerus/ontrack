@@ -231,5 +231,10 @@ This is everything you need to get the code from the small-demo app running. To 
 ### Other Notes that aren't really relevant yet but will be soon:
 - When you first attempt to make changes and push them to the github repo its going to ask you to authenticate with your github if you've never done it before, so watch out for that.
 
+### Known issues and loose ends
+- **Backend type check:** `tsc` in `backend` reports an error in a `googleapis` type file (`developerconnect/v1.d.ts` inside `node_modules`). It is unrelated to the app code and does not affect `npm run dev` or the backend tests.
+- **Unused asset:** `frontend/src/assets/hero.png` is not referenced anywhere in the source. It predates the latest work and can be deleted if it is no longer wanted.
+- **Dark theme:** the dark theme (Settings > Appearance) was reviewed by reading the CSS and from screenshots of the login, Inbox and Commitments pages, not on every page in a browser. If something is hard to read, add an override in `frontend/src/styles/DarkTheme.css`.
+
 
 
