@@ -161,7 +161,7 @@ This runs ESLint on the frontend code and can help catch common issues while dev
 
 After connecting Gmail, On Track returns you to Settings. If Google revokes access, the next scan asks you to reconnect Gmail.
 
-The Inbox loads saved analyzed messages rather than bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–100; default 20); these are merged into the newest 100 previously analyzed messages. Gemini analyzes batches of at most 10 messages by default. Click **Scan emails** to apply your saved category, priority, and spam rules through the backend endpoint `POST /api/email-rules/evaluate`. The scan only classifies the fetched messages; it does not modify or label messages in Gmail.
+The Inbox loads saved analyzed messages rather than bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–100; default 20); these are merged into the newest 100 previously analyzed messages. Gemini analyzes batches of at most 10 messages by default. The Inbox automatically applies your saved category, priority, and spam rules after a Gmail fetch and when loading saved Gmail messages. Click **Scan emails** to manually rescan with updated rules through the backend endpoint `POST /api/email-rules/evaluate`. Scans only classify messages; they do not modify or label messages in Gmail.
 
 During Gmail analysis, the batch counter shows completed original batches; the per-batch animation is only an estimate. Status messages show when requests are retried, a batch is split, or the fallback model is used.
 
@@ -204,7 +204,7 @@ The response should contain `message: "Hello World!"`. This checks that the back
 2. Connect Gmail using the app's Gmail authorization flow.
 3. Open **Premium** and configure category, priority, or spam rules as needed.
 4. Open **Inbox** and click **Analyze Gmail**. The Inbox should show the messages returned from Gmail; bundled sample messages are not displayed.
-5. Click **Scan emails** to apply your rules, or **Refresh Gmail** to fetch and analyze the latest messages again.
+5. Confirm the Inbox automatically applies your rules; use **Scan emails** to rescan after changing them, or **Refresh Gmail** to fetch and analyze the latest messages again.
 
 Gmail fetching, loading saved messages, and email-rule scanning require the backend to be running. Previously analyzed messages reload after navigating away or signing back in.
 

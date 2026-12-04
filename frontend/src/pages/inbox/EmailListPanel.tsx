@@ -26,6 +26,7 @@ type EmailListPanelProps = {
   hasScanResults: boolean
   classificationCleared: boolean
   isScanning: boolean
+  isGmailAnalyzing: boolean
   scanError: string | null
   sortError: string | null
   persistenceError: string | null
@@ -59,6 +60,7 @@ function EmailListPanel({
   hasScanResults,
   classificationCleared,
   isScanning,
+  isGmailAnalyzing,
   scanError,
   sortError,
   persistenceError,
@@ -88,7 +90,7 @@ function EmailListPanel({
               type="button"
               className="action-button scan-emails-button"
               onClick={onScanEmails}
-              disabled={isScanning}
+              disabled={isScanning || isGmailAnalyzing}
             >
               <Search size={15} aria-hidden="true" />
               {isScanning ? 'Scanning...' : hasScanResults ? 'Rescan emails' : 'Scan emails'}

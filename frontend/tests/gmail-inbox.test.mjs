@@ -264,6 +264,7 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
       hasScanResults: false,
       classificationCleared: false,
       isScanning: false,
+      isGmailAnalyzing: false,
       scanError: null,
       sortError: null,
       persistenceError: null,
@@ -288,6 +289,12 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
     const unreadHtml = renderToStaticMarkup(createElement(EmailListPanel, props))
     assert.doesNotMatch(buttonFor(unreadHtml), /\sdisabled/)
     assert.match(unreadHtml, /Read status changes are temporary in On Track and do not update Gmail/)
+
+    const analyzingHtml = renderToStaticMarkup(createElement(EmailListPanel, {
+      ...props,
+      isGmailAnalyzing: true
+    }))
+    assert.match(analyzingHtml.match(/<button[^>]*class="action-button scan-emails-button"[^>]*>/)?.[0] ?? '', /\sdisabled/)
 
     const readHtml = renderToStaticMarkup(createElement(EmailListPanel, {
       ...props,

@@ -106,6 +106,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         let loadedScanState: ReturnType<typeof getSavedInboxScanState> = null
         let loadedScanSignature: string | null = null
         let loadedScanError: string | null = null
+        let loadedGmailEvaluations: EmailRuleEvaluation[] | null = null
+        let loadedGmailScanError: string | null = null
         try {
           loadedScanSignature = await createInboxScanSignature(
             loadedEmails,
@@ -117,6 +119,20 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           loadedScanState = getSavedInboxScanState(loadedScanSignature)
         } catch (error) {
           loadedScanError = error instanceof Error ? error.message : 'Unable to load saved Inbox scan results.'
+        }
+
+        if (savedAnalyses.length > 0) {
+          try {
+            loadedGmailEvaluations = await evaluateEmailRules(
+              loadedEmails,
+              loadedRules,
+              loadedPriorityRules,
+              loadedSpamSettings.rules,
+              loadedSpamSettings.blockedSenders
+            )
+          } catch (error) {
+            loadedGmailScanError = error instanceof Error ? error.message : 'Unable to scan saved Gmail messages.'
+          }
         }
 
         if (!loadedScanState) {
@@ -145,6 +161,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         setSortError(loadedSortError)
         setViewPersistenceError(loadedViewError)
         setScanPersistenceError(loadedScanError)
+        setScanError(loadedGmailScanError)
         setEmails(loadedEmails)
         setGmailAnalyses(savedAnalyses.length > 0 ? savedAnalyses : null)
         setViewState(loadedViewState)
@@ -153,8 +170,12 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         setSpamRules(loadedSpamSettings.rules)
         setBlockedSenders(loadedSpamSettings.blockedSenders)
         setSortBy(loadedSort)
-        setRuleEvaluations(loadedScanState?.evaluations ?? null)
-        setClassificationCleared(loadedScanState?.classificationCleared ?? false)
+        setRuleEvaluations(savedAnalyses.length > 0
+          ? loadedGmailEvaluations
+          : loadedScanState?.evaluations ?? null)
+        setClassificationCleared(savedAnalyses.length > 0
+          ? false
+          : loadedScanState?.classificationCleared ?? false)
         setScanSignature(loadedScanSignature)
         try {
           saveInboxViewState(loadedViewState)
@@ -613,6 +634,23 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       const savedAnalyses = await getSavedGmailAnalyses()
       const liveEmails = toStudentEmails(savedAnalyses)
       onGmailScanComplete(summarizeGmailAnalyses(savedAnalyses))
+      let liveEvaluations: EmailRuleEvaluation[] | null = null
+      let liveScanError: string | null = null
+      setIsScanning(true)
+      try {
+        liveEvaluations = await evaluateEmailRules(
+          liveEmails,
+          emailRules,
+          priorityRules,
+          spamRules,
+          blockedSenders
+        )
+      } catch (error) {
+        liveScanError = error instanceof Error ? error.message : 'Unable to scan Gmail messages.'
+      } finally {
+        setIsScanning(false)
+      }
+
       let plannerMessage: string
       let plannerError: string | null = null
       try {
@@ -637,10 +675,10 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       }
       setEmails(liveEmails)
       setGmailAnalyses(savedAnalyses)
-      setRuleEvaluations(null)
+      setRuleEvaluations(liveEvaluations)
       setClassificationCleared(false)
       setScanSignature(null)
-      setScanError(null)
+      setScanError(liveScanError)
       setScanPersistenceError(null)
       setViewState(nextViewState)
       setViewPersistenceError(null)
@@ -742,6 +780,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           hasScanResults={ruleEvaluations !== null}
           classificationCleared={classificationCleared}
           isScanning={isScanning}
+          isGmailAnalyzing={isAnalyzingGmail}
           scanError={scanError}
           sortError={sortError}
           persistenceError={[viewPersistenceError, scanPersistenceError].filter(Boolean).join(' ') || null}
