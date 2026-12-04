@@ -101,6 +101,15 @@ function CommitmentFormModal({
               onChange={(event) => onChange({ ...commitment, sourceEmail: event.target.value })}
             />
           </label>
+          <label className="commitment-description-field">
+            <span>Details</span>
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={commitment.description ?? ''}
+              onChange={(event) => onChange({ ...commitment, description: event.target.value })}
+            />
+          </label>
         </div>
 
         {error && <p className="commitment-action-error" role="alert">{error}</p>}

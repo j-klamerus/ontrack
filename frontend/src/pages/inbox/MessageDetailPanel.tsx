@@ -113,6 +113,7 @@ function MessageDetailPanel({
                     {email.gmailAnalysis.commitments.map((commitment, index) => (
                       <li key={`${email.id}-commitment-${index}`}>
                         {commitment.title}{commitment.dueAt ? ` — ${commitment.dueAt}` : ' — no date stated'}
+                        {commitment.details ? `: ${commitment.details}` : ''}
                       </li>
                     ))}
                   </ul>

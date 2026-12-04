@@ -16,7 +16,7 @@ export type GmailAnalysis = {
   important: boolean
   spamLikelihood: number
   signals: Array<'Assignment' | 'Deadline' | 'Exam' | 'Meeting' | 'Appointment' | 'General'>
-  commitments: Array<{ title: string; dueAt: string; confidence: number }>
+  commitments: Array<{ title: string; dueAt: string; confidence: number; details?: string }>
 }
 
 export type GmailAnalysisProgress = {
@@ -250,6 +250,8 @@ function isGmailAnalysis(value: unknown): value is GmailAnalysis {
       if (typeof item !== 'object' || item === null || Array.isArray(item)) return false
       const commitment = item as Record<string, unknown>
       return typeof commitment.title === 'string' && typeof commitment.dueAt === 'string' &&
-        typeof commitment.confidence === 'number' && commitment.confidence >= 0 && commitment.confidence <= 1
+        typeof commitment.confidence === 'number' && commitment.confidence >= 0 && commitment.confidence <= 1 &&
+        (commitment.details === undefined ||
+          (typeof commitment.details === 'string' && commitment.details.length <= 500))
     })
 }

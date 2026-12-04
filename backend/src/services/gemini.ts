@@ -11,6 +11,7 @@ export type EmailAnalysis = {
     title: string
     dueAt: string
     confidence: number
+    details?: string
   }>
 }
 
@@ -18,7 +19,7 @@ const signalValues = ['Assignment', 'Deadline', 'Exam', 'Meeting', 'Appointment'
 const priorityValues = ['High', 'Medium', 'Low'] as const
 const defaultBatchSize = 10
 /** Bump when the analysis prompt changes meaningfully so saved emails are analyzed again once. */
-export const ANALYSIS_VERSION = 2
+export const ANALYSIS_VERSION = 3
 
 class RetryableGeminiResponseError extends Error {}
 
@@ -74,8 +75,9 @@ const responseSchema = {
             title: { type: 'string' },
             dueAt: { type: 'string' },
             confidence: { type: 'number' },
+            details: { type: 'string' },
           },
-          required: ['title', 'dueAt', 'confidence'],
+          required: ['title', 'dueAt', 'confidence', 'details'],
         },
       },
     },
@@ -113,8 +115,14 @@ function validateAnalyses(value: unknown, sourceIds: Set<string>): EmailAnalysis
         signalValues.includes(signal as (typeof signalValues)[number]))
     const commitments = (Array.isArray(item.commitments) ? item.commitments : []).flatMap((commitment) =>
       isObject(commitment) && typeof commitment.title === 'string' && typeof commitment.dueAt === 'string' &&
-      typeof commitment.confidence === 'number' && Number.isFinite(commitment.confidence)
-        ? [{ title: commitment.title.slice(0, 240), dueAt: commitment.dueAt, confidence: clamp(commitment.confidence) }]
+      typeof commitment.confidence === 'number' && Number.isFinite(commitment.confidence) &&
+      (commitment.details === undefined || typeof commitment.details === 'string')
+        ? [{
+            title: commitment.title.slice(0, 240),
+            dueAt: commitment.dueAt,
+            confidence: clamp(commitment.confidence),
+            details: typeof commitment.details === 'string' ? commitment.details.trim().slice(0, 500) : ''
+          }]
         : [])
 
     seenIds.add(item.id)
@@ -159,6 +167,7 @@ Set important to true when it likely needs student attention. spamLikelihood is 
 Treat as spam (0.8 to 1.0): unsolicited promotional or marketing email, newsletters and deals from brands, product announcements, sales and discount offers, "we miss you" or re-engagement messages, bulk mass mailings, and any phishing, scam, or deceptive message. A bulk marketing email is spam even when it is from a legitimate company and has an unsubscribe link.
 Do not treat as spam (0.0 to 0.2): messages tied to something the recipient did or needs, such as order confirmations, receipts, delivery and shipping updates, billing and account notices, security alerts, password resets, and messages from schools, instructors, employers, or real people. Use values in between only when it is genuinely unclear.
 Use only the listed signal categories. Extract concrete assignments, exams, meetings, appointments, or deadlines as commitments.
+For each commitment, provide a concise details field with the specific action, deliverables, materials, or requirements stated in the email. Do not repeat the title or due date, and do not invent details. Use an empty string when the email gives no additional commitment details.
 Do not invent dates. For a commitment with no explicit due date/time, set dueAt to an empty string. Use ISO 8601 for known dates when possible.
 Return an empty commitments array if there are no concrete student commitments.
 List each real-world commitment once per email, even if the message mentions it several times.

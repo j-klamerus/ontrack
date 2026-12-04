@@ -140,7 +140,7 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
     const saved = ((await (await request('user-one')).json()) as { emails: { id: string; summary: string; analysisVersion?: number }[] }).emails
     // The seeded message had no analysisVersion, so it was analyzed again rather than reused.
     assert.equal(saved.find((email) => email.id === 'message-0')?.summary, 'Test summary')
-    assert.ok(saved.every((email) => email.analysisVersion === 2))
+    assert.ok(saved.every((email) => email.analysisVersion === 3))
     const rescan = (await (await scan(100)).text()).trim().split('\n').map((line) => JSON.parse(line) as { type: string; emails?: unknown[] })
     assert.equal(rescan.filter((event) => event.type === 'progress').length, 0)
     assert.equal(rescan.at(-1)?.emails?.length, 100)

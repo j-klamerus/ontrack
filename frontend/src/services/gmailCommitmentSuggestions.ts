@@ -8,11 +8,14 @@ type GmailCommitmentSuggestion = Extract<DashboardSuggestion, { kind: 'Commitmen
 type JsonRecord = Record<string, unknown>
 
 const STORAGE_KEY = 'ontrack-gmail-commitment-suggestions'
+const placeholderDescription = 'Extracted from Gmail. Review the title and due date before adding it.'
+
+type SavedGmailCommitmentSuggestion = GmailCommitmentSuggestion & { sourceEmailUrl?: string }
 
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isSuggestion = (value: unknown): value is GmailCommitmentSuggestion =>
+const isSuggestion = (value: unknown): value is SavedGmailCommitmentSuggestion =>
   isRecord(value) &&
   value.kind === 'Commitment' &&
   typeof value.id === 'number' &&
@@ -22,6 +25,8 @@ const isSuggestion = (value: unknown): value is GmailCommitmentSuggestion =>
   typeof value.time === 'string' &&
   typeof value.sourceEmailId === 'number' &&
   (value.sourceEmail === undefined || typeof value.sourceEmail === 'string') &&
+  (value.sourceGmailId === undefined || typeof value.sourceGmailId === 'string') &&
+  (value.sourceEmailUrl === undefined || typeof value.sourceEmailUrl === 'string') &&
   getEventCategories().includes(String(value.category)) &&
   (value.priority === 'High' || value.priority === 'Medium' || value.priority === 'Low')
 
@@ -39,7 +44,13 @@ function getSavedSuggestions(): GmailCommitmentSuggestion[] {
   if (!Array.isArray(parsed) || !parsed.every(isSuggestion)) {
     throw new Error('Saved Gmail commitment suggestions have an invalid format.')
   }
-  return parsed
+  return parsed.map((suggestion) => {
+    const normalizedSuggestion = { ...suggestion }
+    delete normalizedSuggestion.sourceEmailUrl
+    normalizedSuggestion.description =
+      suggestion.description === placeholderDescription ? '' : suggestion.description
+    return normalizedSuggestion
+  })
 }
 
 function parseDueAt(value: string): { date: string; time: string } | null {
@@ -89,15 +100,27 @@ export function createGmailCommitmentSuggestions(
       id: getStableGmailNumericId(`${analysis.id}:${title.toLowerCase()}:${due.date}:${due.time}`),
       kind: 'Commitment',
       title,
-      description: 'Extracted from Gmail. Review the title and due date before adding it.',
+      description: commitment.details?.trim().slice(0, 500) ?? '',
       date: due.date,
       time: due.time,
       sourceEmailId: getStableGmailNumericId(analysis.id),
       sourceEmail: senderMatch?.[1].trim() || analysis.sender,
+      sourceGmailId: analysis.id,
       category: 'Other',
       priority: analysis.priority
     }]
   }))
+}
+
+export function findSourceGmailAnalysis(
+  analyses: GmailAnalysis[],
+  source: { sourceEmailId?: number; sourceGmailId?: string }
+): GmailAnalysis | undefined {
+  if (source.sourceGmailId) {
+    return analyses.find((analysis) => analysis.id === source.sourceGmailId)
+  }
+  if (source.sourceEmailId === undefined) return undefined
+  return analyses.find((analysis) => getStableGmailNumericId(analysis.id) === source.sourceEmailId)
 }
 
 /** Saves new dated suggestions once; repeated Gmail scans do not create duplicates. */
@@ -105,14 +128,33 @@ export function saveGmailCommitmentSuggestions(analyses: GmailAnalysis[]): numbe
   const suggestions = getSavedSuggestions()
   const byId = new Map(suggestions.map((suggestion) => [suggestion.id, suggestion]))
   let addedCount = 0
+  let hasChanges = false
 
   for (const suggestion of createGmailCommitmentSuggestions(analyses)) {
-    if (byId.has(suggestion.id)) continue
+    const existing = byId.get(suggestion.id)
+    if (existing) {
+      if (
+        existing.description !== suggestion.description ||
+        existing.sourceGmailId !== suggestion.sourceGmailId ||
+        existing.sourceEmailUrl !== undefined
+      ) {
+        byId.set(suggestion.id, {
+          ...existing,
+          description: suggestion.description,
+          sourceGmailId: suggestion.sourceGmailId,
+          sourceEmailUrl: undefined
+        })
+        hasChanges = true
+      }
+      continue
+    }
+
     byId.set(suggestion.id, suggestion)
     addedCount += 1
+    hasChanges = true
   }
 
-  if (addedCount > 0) {
+  if (hasChanges) {
     setUserDataItem(STORAGE_KEY, JSON.stringify([...byId.values()]))
   }
   return addedCount

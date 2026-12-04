@@ -285,7 +285,8 @@ function Commitments({
       category: 'Other',
       priority: 'Medium',
       completed: false,
-      sourceEmail: ''
+      sourceEmail: '',
+      description: ''
     })
     setIsAddingCommitment(true)
     setActionError(null)

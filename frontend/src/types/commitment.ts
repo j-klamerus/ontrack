@@ -13,4 +13,6 @@ export type Commitment = {
   priority: Priority
   completed: boolean
   sourceEmail: string
+  description?: string
+  sourceGmailId?: string
 }

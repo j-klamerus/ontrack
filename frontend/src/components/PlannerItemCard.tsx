@@ -18,6 +18,7 @@ type PlannerItemCardProps = {
   dateLabel: string
   subtitle?: string
   description?: string
+  sourceAction?: ReactNode
   status?: string
   isSuggestion?: boolean
   expandActionsOnClick?: boolean
@@ -90,6 +91,7 @@ export function PlannerItemCard({
   dateLabel,
   subtitle,
   description,
+  sourceAction,
   status,
   isSuggestion = false,
   expandActionsOnClick = false,
@@ -176,6 +178,7 @@ export function PlannerItemCard({
             {subtitle && <p className="planner-item-subtitle">{subtitle}</p>}
             {dateLabel && <p className="planner-item-date">{dateLabel}</p>}
             {description && <p className="planner-item-description">{description}</p>}
+            {sourceAction && <div className="planner-item-source-action">{sourceAction}</div>}
           </div>
         )}
 

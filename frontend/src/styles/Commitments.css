@@ -459,6 +459,10 @@
   gap: 16px;
 }
 
+.commitment-description-field {
+  grid-column: 1 / -1;
+}
+
 .commitment-form-grid label {
   display: flex;
   min-width: 0;
@@ -470,7 +474,8 @@
 }
 
 .commitment-form-grid input,
-.commitment-form-grid select {
+.commitment-form-grid select,
+.commitment-form-grid textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -483,7 +488,8 @@
 }
 
 .commitment-form-grid input:focus,
-.commitment-form-grid select:focus {
+.commitment-form-grid select:focus,
+.commitment-form-grid textarea:focus {
   outline: 2px solid rgba(28, 138, 253, 0.18);
   border-color: #1c8afd;
 }

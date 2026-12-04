@@ -5,6 +5,7 @@ import type { Commitment, Priority } from '../types/commitment'
 import type { EventCategory } from '../types/calendarEvent'
 import type { DashboardSuggestion } from '../types/dashboardSuggestion'
 import { recordPlannerPageChange, type PlannerPage } from './plannerNavigation'
+import { getGmailCommitmentSuggestions } from './gmailCommitmentSuggestions'
 import {
   flushUserDataWrites,
   getUserDataItem,
@@ -50,7 +51,10 @@ const isCommitment = (value: unknown): value is Commitment =>
   isEventCategory(value.category) &&
   isPriority(value.priority) &&
   typeof value.completed === 'boolean' &&
-  typeof value.sourceEmail === 'string'
+  typeof value.sourceEmail === 'string' &&
+  (value.sourceGmailId === undefined || typeof value.sourceGmailId === 'string') &&
+  (value.description === undefined ||
+    (typeof value.description === 'string' && value.description.length <= 500))
 
 const isCalendarEvent = (value: unknown): value is CalendarEvent =>
   isRecord(value) &&
@@ -136,12 +140,27 @@ export const getReviewedSuggestionIds = (): Set<number> =>
   new Set(readReviewedSuggestions().map((record) => record.suggestionId))
 
 /** Returns confirmed suggestions that were saved as commitments. */
-export const getConfirmedCommitments = (): Commitment[] =>
-  readReviewedSuggestions().flatMap((record) =>
-    record.status === 'confirmed' && record.kind === 'Commitment'
-      ? [record.commitment]
-      : []
+export const getConfirmedCommitments = (): Commitment[] => {
+  const suggestionsById = new Map(
+    getGmailCommitmentSuggestions().map((suggestion) => [suggestion.id, suggestion])
   )
+
+  return readReviewedSuggestions().flatMap((record) => {
+    if (record.status !== 'confirmed' || record.kind !== 'Commitment') return []
+    const suggestion = suggestionsById.get(record.suggestionId)
+    if (!suggestion) return [record.commitment]
+
+    return [{
+      ...record.commitment,
+      ...(!record.commitment.sourceGmailId && suggestion.sourceGmailId
+        ? { sourceGmailId: suggestion.sourceGmailId }
+        : {}),
+      ...(!record.commitment.description && suggestion.description
+        ? { description: suggestion.description }
+        : {})
+    }]
+  })
+}
 
 /** Returns confirmed calendar suggestions from browser storage, separately from Google events. */
 export const getConfirmedCalendarEvents = (): CalendarEvent[] =>
@@ -212,7 +231,9 @@ export async function confirmDashboardSuggestion(
           category: suggestion.category,
           priority: suggestion.priority,
           completed: false,
-          sourceEmail
+          sourceEmail,
+          ...(suggestion.sourceGmailId ? { sourceGmailId: suggestion.sourceGmailId } : {}),
+          ...(suggestion.description ? { description: suggestion.description } : {})
         }
       }
     : {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
 const suggestion = (id, title, date, time = '', sourceEmailId = id, priority = 'Medium') => ({
-  id, kind: 'Commitment', title, description: 'Extracted from Gmail.', date, time,
+  id, kind: 'Commitment', title, description: 'Bring the required materials.', date, time,
   sourceEmailId, category: 'Other', priority
 })
 
@@ -44,6 +44,7 @@ test('consolidates suggestions for the same commitment and respects reviews and 
     assert.equal(midterm.id, 2)
     assert.equal(midterm.priority, 'High')
     assert.match(midterm.description, /mentioned in 3 emails/)
+    assert.match(midterm.description, /required materials/)
 
     // Reviewing any member hides the group, including emails that arrive later.
     assert.equal(consolidateCommitmentSuggestions([

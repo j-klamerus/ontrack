@@ -8,6 +8,8 @@ type DashboardSuggestionBase = {
   time: string
   sourceEmailId: number
   sourceEmail?: string
+  sourceGmailId?: string
+  sourceEmailUrl?: string
 }
 
 export type DashboardSuggestion =

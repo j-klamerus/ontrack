@@ -172,6 +172,31 @@
   color: #475569;
 }
 
+.planner-item-source-action button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.planner-item-source-action button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.planner-item-source-action button:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
 .planner-item-actions {
   display: flex;
   align-items: center;

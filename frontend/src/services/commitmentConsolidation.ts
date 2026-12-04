@@ -107,12 +107,15 @@ export function consolidateCommitmentSuggestions(
       (best, member) => PRIORITY_RANK[member.priority] > PRIORITY_RANK[best] ? member.priority : best,
       representative.priority
     )
+    const details = [...new Set(group.map((member) => member.description.trim()).filter(Boolean))]
+      .slice(0, 3)
     return [{
       ...representative,
       priority,
-      description: emailCount > 1
-        ? `Extracted from Gmail and mentioned in ${emailCount} emails. Review the title and due date before adding it.`
-        : representative.description
+      description: [
+        ...(emailCount > 1 ? [`Also mentioned in ${emailCount} emails.`] : []),
+        ...details
+      ].join(' ').slice(0, 500)
     }]
   })
 }

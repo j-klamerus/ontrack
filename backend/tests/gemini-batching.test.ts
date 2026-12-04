@@ -444,7 +444,7 @@ test('repairs minor schema drift and neutralizes an email Gemini cannot analyze'
     calls += 1
     // First call: "a" has drifted values (repairable); "b" is unusable. Retry for "b" is unusable too.
     const items = calls === 1
-      ? [{ id: 'a', ...good, summary: 'x'.repeat(2000), spamLikelihood: 1.4, signals: ['Bogus'], commitments: [{ title: 't'.repeat(500), dueAt: '', confidence: 2 }] }, { id: 'b', summary: 5 }]
+      ? [{ id: 'a', ...good, summary: 'x'.repeat(2000), spamLikelihood: 1.4, signals: ['Bogus'], commitments: [{ title: 't'.repeat(500), dueAt: '', confidence: 2, details: 'd'.repeat(600) }] }, { id: 'b', summary: 5 }]
       : [{ id: 'b', summary: 5 }]
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(items) }] }, finishReason: 'STOP' }] })
   }
@@ -456,6 +456,7 @@ test('repairs minor schema drift and neutralizes an email Gemini cannot analyze'
     assert.deepEqual(a.signals, ['General'])
     assert.equal(a.commitments[0].title.length, 240)
     assert.equal(a.commitments[0].confidence, 1)
+    assert.equal(a.commitments[0].details.length, 500)
     assert.equal(b.id, 'b')
     assert.equal(b.priority, 'Low')
   } finally {

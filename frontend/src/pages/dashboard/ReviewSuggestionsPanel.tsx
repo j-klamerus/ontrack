@@ -1,5 +1,6 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
+import GmailSourceEmailModal, { type GmailCommitmentSuggestion } from '../../components/GmailSourceEmailModal'
 import type { EventCategory, EventPriority } from '../../types/calendarEvent'
 import type { DashboardSuggestion } from '../../types/dashboardSuggestion'
 import type { Priority } from '../../types/commitment'
@@ -34,6 +35,9 @@ function ReviewSuggestionsPanel({
   onDismiss,
   onSave
 }: ReviewSuggestionsPanelProps) {
+  const [sourceEmailSuggestion, setSourceEmailSuggestion] =
+    useState<GmailCommitmentSuggestion | null>(null)
+
   return (
     <section className="dashboard-panel" aria-labelledby={headingId}>
       <div className="dashboard-panel-header">
@@ -61,6 +65,15 @@ function ReviewSuggestionsPanel({
                   ? suggestion.course
                   : suggestion.sourceEmail ? `From: ${suggestion.sourceEmail}` : undefined}
                 description={suggestion.description}
+                sourceAction={suggestion.kind === 'Commitment' ? (
+                  <button
+                    type="button"
+                    onClick={() => setSourceEmailSuggestion(suggestion)}
+                    aria-haspopup="dialog"
+                  >
+                    View source email
+                  </button>
+                ) : undefined}
                 isSuggestion
                 isEditing={isEditing}
                 actionsPlacement="bottom"
@@ -251,6 +264,13 @@ function ReviewSuggestionsPanel({
         <div className="dashboard-suggestion-empty">
           <p>{emptyMessage}</p>
         </div>
+      )}
+      {sourceEmailSuggestion && (
+        <GmailSourceEmailModal
+          key={sourceEmailSuggestion.id}
+          source={sourceEmailSuggestion}
+          onClose={() => setSourceEmailSuggestion(null)}
+        />
       )}
     </section>
   )

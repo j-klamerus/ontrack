@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
+import GmailSourceEmailModal from '../../components/GmailSourceEmailModal'
 import type { EventCategory } from '../../types/calendarEvent'
 import type { CommitmentSuggestion } from './types'
 import { formatDueDate } from './utils'
@@ -28,6 +30,8 @@ function SuggestedCommitmentsPanel({
   onDismiss,
   onSave
 }: SuggestedCommitmentsPanelProps) {
+  const [sourceEmailSuggestion, setSourceEmailSuggestion] = useState<CommitmentSuggestion | null>(null)
+
   return (
     <section className="commitment-section suggested-commitments" aria-labelledby="suggested-commitments-heading">
       <div className="suggested-commitments-header">
@@ -57,6 +61,15 @@ function SuggestedCommitmentsPanel({
                   ? `From: ${suggestion.sourceEmail}`
                   : undefined}
                 description={suggestion.description}
+                sourceAction={(
+                  <button
+                    type="button"
+                    onClick={() => setSourceEmailSuggestion(suggestion)}
+                    aria-haspopup="dialog"
+                  >
+                    View source email
+                  </button>
+                )}
                 isSuggestion
                 isEditing={isEditing}
                 actionsPlacement="bottom"
@@ -166,6 +179,13 @@ function SuggestedCommitmentsPanel({
         <div className="empty-state">
           <p>No suggested commitments to review.</p>
         </div>
+      )}
+      {sourceEmailSuggestion && (
+        <GmailSourceEmailModal
+          key={sourceEmailSuggestion.id}
+          source={sourceEmailSuggestion}
+          onClose={() => setSourceEmailSuggestion(null)}
+        />
       )}
     </section>
   )

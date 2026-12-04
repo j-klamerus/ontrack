@@ -8,6 +8,7 @@ export type GmailAnalysisDetails = {
     title: string
     dueAt: string
     confidence: number
+    details?: string
   }>
 }
 

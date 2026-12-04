@@ -115,6 +115,8 @@ function isArchivedEmail(item: unknown): item is ArchivedEmail {
       signal === 'Meeting' || signal === 'Appointment' || signal === 'General') &&
     Array.isArray(item.commitments) && item.commitments.every((commitment: unknown) => {
       return isRecord(commitment) && typeof commitment.title === 'string' && typeof commitment.dueAt === 'string' &&
-        typeof commitment.confidence === 'number' && commitment.confidence >= 0 && commitment.confidence <= 1
+        typeof commitment.confidence === 'number' && commitment.confidence >= 0 && commitment.confidence <= 1 &&
+        (commitment.details === undefined ||
+          (typeof commitment.details === 'string' && commitment.details.length <= 500))
     })
 }

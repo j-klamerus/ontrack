@@ -184,6 +184,8 @@ Premium includes a Baseline Categories rule set for Assignment, Exam, Meeting, A
 
 Premium includes email scan-size controls, custom category and priority rules, and spam and phishing protection. Category and priority rules are saved in this browser. A Baseline spam rules set looks for common account-pressure and sensitive-information requests. Each set can be loaded or unloaded as a group. Individual spam rules can be enabled, disabled, or deleted, and custom spam rules are preserved when unloading a set. You can also add exact sender email addresses to the blocked-senders list and remove them individually. Spam is hidden by default, with Medium or higher priority spam remaining visible; choose a different priority threshold in spam settings. Spam settings, including the Inbox visibility choice, are saved to your account.
 
+Gmail-derived commitment suggestions include an in-app source email preview and concise commitment-specific details. The full email body and summary are not copied into the saved suggestion.
+
 For category, priority, and spam regex rules, Premium includes a guide and a phrase builder. Enter comma or line-separated phrases to create a pattern that matches any of them; the builder escapes regex symbols and can add whole-word boundaries. Regex matching ignores capitalization. Spam patterns are simple heuristics, so review flagged messages before moving them.
 
 The frontend expects the backend at `http://localhost:3000`. To use another backend URL, set `VITE_API_BASE_URL` in the frontend environment.

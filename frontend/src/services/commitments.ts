@@ -32,7 +32,10 @@ const isCommitment = (value: unknown): value is Commitment =>
   isEventCategory(value.category) &&
   isPriority(value.priority) &&
   typeof value.completed === 'boolean' &&
-  typeof value.sourceEmail === 'string'
+  typeof value.sourceEmail === 'string' &&
+  (value.sourceGmailId === undefined || typeof value.sourceGmailId === 'string') &&
+  (value.description === undefined ||
+    (typeof value.description === 'string' && value.description.length <= 500))
 
 const readCommitmentArray = (key: string): Commitment[] => {
   const saved = getUserDataItem(key)
