@@ -265,6 +265,9 @@ function Settings({
       ...currentSettings,
       [key]: value
     }))
+    if (key === 'darkTheme' && typeof value === 'boolean') {
+      onThemeChange(value)
+    }
     setSaveMessage({ text: 'You have unsaved changes.', tone: 'unsaved' })
   }
 

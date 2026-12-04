@@ -40,19 +40,21 @@ function MessageDetailPanel({
               <p className="detail-meta">{email.email}</p>
             </div>
 
-            {email.source !== 'gmail' && (
-              <div className="message-actions">
-                <button type="button" className="action-button" onClick={() => onToggleRead(email.id)}>
-                  {email.read ? 'Mark unread' : 'Mark read'}
-                </button>
+            <div className="message-actions">
+              <button type="button" className="action-button" onClick={() => onToggleRead(email.id)}>
+                {email.read ? 'Mark unread' : 'Mark read'}
+              </button>
+              {email.source !== 'gmail' && (
+                <>
                 <button type="button" className="action-button" onClick={() => onToggleImportant(email.id)}>
                   {email.important ? 'Remove importance' : 'Mark important'}
                 </button>
                 <button type="button" className="action-button danger" onClick={() => onToggleSpam(email.id)}>
                   {email.spam ? 'Restore email' : 'Move to Spam'}
                 </button>
-              </div>
-            )}
+                </>
+              )}
+            </div>
           </div>
 
           <div className="message-subject-row">

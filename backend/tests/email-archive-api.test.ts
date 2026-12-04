@@ -122,6 +122,11 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
       headers: { Authorization: 'Bearer user-one', 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
       body: JSON.stringify({ maxResults })
     })
+    const updateReadState = (ids: string[], read: boolean) => fetch(`http://127.0.0.1:${port}/api/emails/read-state`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer user-one', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, read })
+    })
     const rejected = await scan(101)
     assert.equal(rejected.status, 400)
     assert.match(((await rejected.json()) as { error: string }).error, /10 to 100/)
@@ -140,10 +145,23 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
     const saved = ((await (await request('user-one')).json()) as { emails: { id: string; summary: string; analysisVersion?: number }[] }).emails
     // The seeded message had no analysisVersion, so it was analyzed again rather than reused.
     assert.equal(saved.find((email) => email.id === 'message-0')?.summary, 'Test summary')
-    assert.ok(saved.every((email) => email.analysisVersion === 3))
+    assert.ok(saved.every((email) => email.analysisVersion === 4))
     const rescan = (await (await scan(100)).text()).trim().split('\n').map((line) => JSON.parse(line) as { type: string; emails?: unknown[] })
     assert.equal(rescan.filter((event) => event.type === 'progress').length, 0)
     assert.equal(rescan.at(-1)?.emails?.length, 100)
+    assert.deepEqual(await (await updateReadState(['message-0'], true)).json(), { updated: 1 })
+    assert.equal(
+      ((await (await request('user-one')).json()) as { emails: { id: string; read: boolean }[] })
+        .emails.find((email) => email.id === 'message-0')?.read,
+      true
+    )
+    assert.deepEqual(await (await updateReadState(['message-0'], false)).json(), { updated: 1 })
+    assert.equal(
+      ((await (await request('user-one')).json()) as { emails: { id: string; read: boolean }[] })
+        .emails.find((email) => email.id === 'message-0')?.read,
+      false
+    )
+    assert.equal((await updateReadState(['unknown-message'], true)).status, 404)
     assert.deepEqual(await (await request('user-two')).json(), { emails: [] })
 
     // Stop mid-scan: batch 1 completes, batch 2 hangs until the stop aborts it.

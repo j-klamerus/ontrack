@@ -301,23 +301,33 @@ function Calendar({
       ...events.map((event) => ({
         id: `event-${event.id}`,
         sourceId: event.id,
-        title: event.googleSourceId !== undefined ? `${event.title} (Google copy)` : event.title,
+        title: event.title,
         date: event.date,
         time: event.time,
         allDay: event.googleAllDay,
+        subtitle: [
+          event.course,
+          event.googleSourceId !== undefined ? 'Google copy' : ''
+        ].filter(Boolean).join(' · '),
+        description: event.description,
         kind: 'Calendar event' as const,
         color: getEventCategoryColor(event.category),
         category: event.category,
         priority: event.priority
       })),
       ...commitments
-        .filter((commitment) => !commitment.completed && commitment.dueTime)
+        .filter((commitment) => !commitment.completed)
         .map((commitment) => ({
           id: `commitment-${commitment.id}`,
           sourceId: commitment.id,
           title: commitment.name,
           date: commitment.dueDate,
           time: commitment.dueTime,
+          subtitle: [
+            commitment.course,
+            commitment.sourceEmail ? `From: ${commitment.sourceEmail}` : ''
+          ].filter(Boolean).join(' · '),
+          description: commitment.description,
           kind: 'Commitment' as const,
           color: getEventCategoryColor(commitment.category),
           category: commitment.category,
@@ -326,8 +336,17 @@ function Calendar({
     ]
 
     return items
-      .filter((item) => new Date(`${item.date}T${item.time}:00`) >= now)
-      .sort((left, right) => new Date(`${left.date}T${left.time}:00`).getTime() - new Date(`${right.date}T${right.time}:00`).getTime())
+      .filter((item) => {
+        const scheduledAt = new Date(`${item.date}T${item.time || '00:00'}:00`)
+        if (item.time) return scheduledAt >= now
+        const startOfToday = new Date(now)
+        startOfToday.setHours(0, 0, 0, 0)
+        return scheduledAt >= startOfToday
+      })
+      .sort((left, right) =>
+        new Date(`${left.date}T${left.time || '00:00'}:00`).getTime() -
+        new Date(`${right.date}T${right.time || '00:00'}:00`).getTime()
+      )
       .slice(0, 5)
   }, [commitments, events])
 
@@ -701,10 +720,15 @@ function Calendar({
         .map((event) => ({
           id: `event-${event.id}`,
           sourceId: event.id,
-          title: event.googleSourceId !== undefined ? `${event.title} (Google copy)` : event.title,
+          title: event.title,
           date: event.date,
           time: event.time,
           allDay: event.googleAllDay,
+          subtitle: [
+            event.course,
+            event.googleSourceId !== undefined ? 'Google copy' : ''
+          ].filter(Boolean).join(' · '),
+          description: event.description,
           kind: 'Calendar event' as const,
           color: getEventCategoryColor(event.category),
           category: event.category,
@@ -718,6 +742,11 @@ function Calendar({
           title: commitment.name,
           date: commitment.dueDate,
           time: commitment.dueTime,
+          subtitle: [
+            commitment.course,
+            commitment.sourceEmail ? `From: ${commitment.sourceEmail}` : ''
+          ].filter(Boolean).join(' · '),
+          description: commitment.description,
           kind: 'Commitment' as const,
           color: getEventCategoryColor(commitment.category),
           category: commitment.category,

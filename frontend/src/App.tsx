@@ -239,6 +239,7 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
     const exit = pendingSettingsExit
     setSettingsDirty(false)
     setPendingSettingsExit(null)
+    setTheme(getInitialTheme())
     if (exit.type === 'logout') {
       setScannedGmailSummary(null)
       onLogOut()

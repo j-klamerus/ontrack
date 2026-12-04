@@ -17,6 +17,14 @@ export type GmailAnalysis = {
   spamLikelihood: number
   signals: Array<'Assignment' | 'Deadline' | 'Exam' | 'Meeting' | 'Appointment' | 'General'>
   commitments: Array<{ title: string; dueAt: string; confidence: number; details?: string }>
+  events?: Array<{
+    title: string
+    date: string
+    time: string
+    course: string
+    category: 'Exam' | 'Meeting' | 'Appointment' | 'Other'
+    description: string
+  }>
 }
 
 export type GmailAnalysisProgress = {
@@ -91,6 +99,17 @@ export async function getSavedGmailAnalyses(): Promise<GmailAnalysis[]> {
     throw new Error('The saved email archive response was invalid.')
   }
   return body.emails
+}
+
+export async function setGmailReadStates(ids: string[], read: boolean): Promise<void> {
+  if (ids.length < 1 || ids.length > 100 || ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+    throw new Error('Provide between 1 and 100 unique Gmail message IDs.')
+  }
+  const body = await readApiJson(await authenticatedFetch('/api/emails/read-state', {
+    method: 'PATCH',
+    body: JSON.stringify({ ids, read }),
+  }))
+  if (body.updated !== ids.length) throw new Error('The email service did not update all read statuses.')
 }
 
 /** Permanently delete this user's saved, encrypted email analyses from the backend. */
@@ -253,5 +272,13 @@ function isGmailAnalysis(value: unknown): value is GmailAnalysis {
         typeof commitment.confidence === 'number' && commitment.confidence >= 0 && commitment.confidence <= 1 &&
         (commitment.details === undefined ||
           (typeof commitment.details === 'string' && commitment.details.length <= 500))
-    })
+    }) &&
+    (email.events === undefined || (Array.isArray(email.events) && email.events.every((item) => {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) return false
+      const event = item as Record<string, unknown>
+      return typeof event.title === 'string' && typeof event.date === 'string' &&
+        typeof event.time === 'string' && typeof event.course === 'string' &&
+        ['Exam', 'Meeting', 'Appointment', 'Other'].includes(String(event.category)) &&
+        typeof event.description === 'string' && event.description.length <= 500
+    })))
 }

@@ -67,7 +67,7 @@ function CalendarSidebar({
                 title={event.title}
                 category={event.category}
                 priority={event.priority}
-                dateLabel={`${formatFullDate(selectedDateIso)} · ${event.googleAllDay ? 'All day' : event.date !== selectedDateIso ? 'Continues' : formatTime(event.time)}`}
+                dateLabel={`${formatFullDate(selectedDateIso)} · ${event.googleAllDay ? 'All day' : event.date !== selectedDateIso ? 'Continues' : event.time ? formatTime(event.time) : 'Time not set'}`}
                 subtitle={event.googleSourceId !== undefined ? `${event.course} · Google copy` : event.course}
                 description={event.description}
                 expandActionsOnClick
@@ -99,8 +99,12 @@ function CalendarSidebar({
                 title={commitment.name}
                 category={commitment.category}
                 priority={commitment.priority}
-                dateLabel={`Due ${formatFullDate(commitment.dueDate)} · ${formatTime(commitment.dueTime)}`}
-                subtitle={commitment.course}
+                dateLabel={`Due ${formatFullDate(commitment.dueDate)}${commitment.dueTime ? ` · ${formatTime(commitment.dueTime)}` : ''}`}
+                subtitle={[
+                  commitment.course,
+                  commitment.sourceEmail ? `From: ${commitment.sourceEmail}` : ''
+                ].filter(Boolean).join(' · ')}
+                description={commitment.description}
                 status={commitment.completed ? 'Completed' : undefined}
                 expandActionsOnClick
                 actionsPlacement="bottom"
@@ -139,6 +143,8 @@ function CalendarSidebar({
                 title={item.title}
                 category={item.category}
                 priority={item.priority}
+                subtitle={item.subtitle}
+                description={item.description}
                 expandActionsOnClick={item.kind === 'Commitment'}
                 actionsPlacement="bottom"
                 actions={item.kind === 'Commitment' ? (
@@ -151,7 +157,9 @@ function CalendarSidebar({
                     })}
                   />
                 ) : undefined}
-                dateLabel={`${formatFullDate(item.date)} · ${item.allDay ? 'All day' : formatTime(item.time)}`}
+                dateLabel={item.kind === 'Commitment'
+                  ? `Due ${formatFullDate(item.date)}${item.time ? ` · ${formatTime(item.time)}` : ''}`
+                  : `${formatFullDate(item.date)} · ${item.allDay ? 'All day' : item.time ? formatTime(item.time) : 'Time not set'}`}
               />
             ))}
           </div>

@@ -57,7 +57,11 @@ test('loads the authenticated email archive and surfaces storage errors', async 
   const email = {
     id: 'one', threadId: null, sender: 'sender@example.edu', subject: 'Test',
     receivedAt: null, read: false, body: 'Test', summary: 'Test', priority: 'Low',
-    important: false, spamLikelihood: 0, signals: ['General'], commitments: []
+    important: false, spamLikelihood: 0, signals: ['General'], commitments: [],
+    events: [{
+      title: 'Review session', date: '2026-12-10', time: '13:30', course: 'Biology',
+      category: 'Meeting', description: 'Room 12'
+    }]
   }
   let fail = false
   globalThis.fetch = async (url, init) => {
@@ -106,6 +110,43 @@ test('disconnects Gmail with an authenticated request and reports service errors
 
     response = Response.json({ error: 'Unable to disconnect Gmail.' }, { status: 500 })
     await assert.rejects(disconnectGmail(), /Unable to disconnect Gmail/)
+  } finally {
+    await server.close()
+    globalThis.fetch = originalFetch
+    delete process.env.VITE_SUPABASE_URL
+    delete process.env.VITE_SUPABASE_ANON_KEY
+  }
+})
+
+test('updates Gmail read status with the authenticated request and reports permission errors', async () => {
+  process.env.VITE_SUPABASE_URL = 'https://test.invalid'
+  process.env.VITE_SUPABASE_ANON_KEY = 'test-key'
+  const originalFetch = globalThis.fetch
+  let request
+  let response = Response.json({ updated: 1 })
+  globalThis.fetch = async (url, init) => {
+    request = { url: String(url), init }
+    return response
+  }
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { getSupabaseClient } = await server.ssrLoadModule('/src/services/supabase.ts')
+    getSupabaseClient().auth.getSession = async () => ({
+      data: { session: { access_token: 'signed-in-user' } },
+      error: null
+    })
+    const { setGmailReadStates } = await server.ssrLoadModule('/src/services/gmailAnalysis.ts')
+    await setGmailReadStates(['gmail-message-id'], true)
+    assert.match(request.url, /\/api\/emails\/read-state$/)
+    assert.equal(request.init.method, 'PATCH')
+    assert.equal(request.init.headers.Authorization, 'Bearer signed-in-user')
+    assert.deepEqual(JSON.parse(request.init.body), { ids: ['gmail-message-id'], read: true })
+
+    response = Response.json(
+      { error: 'Reconnect Gmail in Settings to grant permission to update read status.' },
+      { status: 403 }
+    )
+    await assert.rejects(setGmailReadStates(['gmail-message-id'], false), /Reconnect Gmail/)
   } finally {
     await server.close()
     globalThis.fetch = originalFetch
@@ -448,7 +489,7 @@ test('shows Gmail analysis before the message body and below spam warnings', asy
     const { default: MessageDetailPanel } =
       await server.ssrLoadModule('/src/pages/inbox/MessageDetailPanel.tsx')
     const noOp = () => {}
-    const renderEmail = (warning, spamDetected = false) => renderToStaticMarkup(
+    const renderEmail = (warning, spamDetected = false, read = true) => renderToStaticMarkup(
       createElement(MessageDetailPanel, {
         email: {
           id: 1,
@@ -460,7 +501,7 @@ test('shows Gmail analysis before the message body and below spam warnings', asy
           date: '2026-12-01',
           priority: 'High',
           important: true,
-          read: true,
+          read,
           spam: false,
           spamDetected,
           signals: ['Assignment'],
@@ -482,6 +523,7 @@ test('shows Gmail analysis before the message body and below spam warnings', asy
     )
 
     const warnedHtml = renderEmail('This message may be phishing.', true)
+    assert.match(warnedHtml, /Mark unread/)
     const warningPosition = warnedHtml.indexOf('Scam warning:')
     const spamPosition = warnedHtml.indexOf('Spam detection')
     const analysisPosition = warnedHtml.indexOf('Gemini analysis')
@@ -491,6 +533,7 @@ test('shows Gmail analysis before the message body and below spam warnings', asy
 
     const normalHtml = renderEmail(undefined)
     assert.ok(normalHtml.indexOf('Gemini analysis') < normalHtml.indexOf('class="message-body"'))
+    assert.match(renderEmail(undefined, false, false), /Mark read/)
   } finally {
     await server.close()
   }

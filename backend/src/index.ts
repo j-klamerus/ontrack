@@ -56,7 +56,7 @@ if (frontendUrl.hostname === 'localhost') {
 
 const app = express()
 const supabase = createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!)
-const googleScopes = ['https://www.googleapis.com/auth/gmail.readonly']
+const googleScopes = ['https://www.googleapis.com/auth/gmail.modify']
 const oauthPendingLifetimeMs = 10 * 60 * 1000
 const port = Number(PORT)
 
@@ -230,6 +230,64 @@ app.get('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedReq
   } catch (error) {
     console.error('Email archive load failed:', error)
     res.status(500).json({ error: 'Unable to load saved emails. Check backend storage and the connection store key.' })
+  }
+})
+
+app.patch('/api/emails/read-state', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId
+  if (!userId) {
+    res.status(401).json({ error: 'Sign in before updating email read status.' })
+    return
+  }
+  res.set('Cache-Control', 'no-store')
+
+  const { ids, read } = req.body ?? {}
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 ||
+      !ids.every((id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 200) ||
+      new Set(ids).size !== ids.length || typeof read !== 'boolean') {
+    res.status(400).json({ error: 'Provide between 1 and 100 unique Gmail message IDs and a read status.' })
+    return
+  }
+
+  try {
+    const archivedEmails = await emailArchive.get(userId)
+    const archivedIds = new Set(archivedEmails.map((email) => email.id))
+    if (!ids.every((id: string) => archivedIds.has(id))) {
+      res.status(404).json({ error: 'One or more emails are no longer in the saved inbox.' })
+      return
+    }
+
+    const refreshToken = await connectionStore.get('gmail', userId)
+    if (!refreshToken) {
+      res.status(409).json({ error: 'Connect Gmail before updating email read status.' })
+      return
+    }
+
+    const gmail = createGmailClient(refreshToken)
+    await gmail.users.messages.batchModify({
+      userId: 'me',
+      requestBody: read
+        ? { ids, removeLabelIds: ['UNREAD'] }
+        : { ids, addLabelIds: ['UNREAD'] }
+    })
+    const updatedEmails = archivedEmails
+      .filter((email) => ids.includes(email.id))
+      .map((email) => ({ ...email, read }))
+    await emailArchive.merge(userId, updatedEmails)
+    res.json({ updated: ids.length })
+  } catch (error) {
+    console.error('Gmail read status update failed:', error)
+    if (isRevokedGrantError(error)) {
+      await connectionStore.delete('gmail', userId).catch(() => undefined)
+      res.status(401).json({ error: 'Gmail access was revoked or expired. Reconnect Gmail in Settings.' })
+      return
+    }
+    const candidate = error as { code?: unknown; response?: { status?: unknown } }
+    if (Number(candidate.code ?? candidate.response?.status) === 403) {
+      res.status(403).json({ error: 'Reconnect Gmail in Settings to grant permission to update read status.' })
+      return
+    }
+    res.status(502).json({ error: 'Unable to update Gmail read status.' })
   }
 })
 
@@ -424,7 +482,7 @@ const isEmailRule = (value: unknown): value is EmailRule =>
   value.id.length > 0 &&
   value.id.length <= 100 &&
   typeof value.enabled === 'boolean' &&
-  (value.field === 'sender' || value.field === 'email' || value.field === 'subject' || value.field === 'body') &&
+  (value.field === 'sender' || value.field === 'email' || value.field === 'subject' || value.field === 'body' || value.field === 'subjectOrBody') &&
   (value.operator === 'contains' || value.operator === 'regex') &&
   typeof value.pattern === 'string' &&
   value.pattern.trim().length > 0 &&
@@ -439,7 +497,7 @@ const isEmailPriorityRule = (value: unknown): value is EmailPriorityRule =>
   value.id.length > 0 &&
   value.id.length <= 100 &&
   typeof value.enabled === 'boolean' &&
-  (value.field === 'sender' || value.field === 'email' || value.field === 'subject' || value.field === 'body') &&
+  (value.field === 'sender' || value.field === 'email' || value.field === 'subject' || value.field === 'body' || value.field === 'subjectOrBody') &&
   (value.operator === 'contains' || value.operator === 'regex') &&
   typeof value.pattern === 'string' &&
   value.pattern.trim().length > 0 &&
@@ -452,7 +510,7 @@ const isEmailSpamRule = (value: unknown): value is EmailSpamRule =>
   value.id.length > 0 &&
   value.id.length <= 100 &&
   typeof value.enabled === 'boolean' &&
-  (value.field === 'sender' || value.field === 'email' || value.field === 'subject' || value.field === 'body') &&
+  (value.field === 'sender' || value.field === 'email' || value.field === 'subject' || value.field === 'body' || value.field === 'subjectOrBody') &&
   (value.operator === 'contains' || value.operator === 'regex') &&
   typeof value.pattern === 'string' &&
   value.pattern.trim().length > 0 &&

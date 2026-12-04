@@ -28,7 +28,7 @@ export const SETUP_TOUR_PAGES: SetupTourPage[] = [
     summary: 'Scan Gmail and see your emails sorted by what matters.',
     tips: [
       'Use Scan emails to analyze your newest Gmail messages. Already-analyzed emails are not scanned again.',
-      'Select an email to read its summary and details; drag the divider to resize the list.',
+      'Select an email to read its summary and details; unread messages are marked read when opened. You can also mark them read or unread.',
       'Analyzed emails are saved on this backend, so they are still here when you come back.'
     ]
   },
@@ -49,7 +49,7 @@ export const SETUP_TOUR_PAGES: SetupTourPage[] = [
     tips: [
       'Add and edit events, filtered by category.',
       'With Google Calendar connected, your calendar events appear here and you can send On Track events to it.',
-      'Suggested events from your email are shown for you to accept or dismiss.'
+      'After a Gmail scan, scheduled events with a clear date and time can be suggested here for you to accept or dismiss.'
     ]
   },
   {

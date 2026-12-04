@@ -1,5 +1,11 @@
 import type { EventCategory, EventPriority } from './calendarEvent'
 
+export type DashboardSuggestionSourceEmail = {
+  sourceEmailId?: number
+  sourceGmailId?: string
+  sender?: string
+}
+
 type DashboardSuggestionBase = {
   id: number
   title: string
@@ -10,6 +16,7 @@ type DashboardSuggestionBase = {
   sourceEmail?: string
   sourceGmailId?: string
   sourceEmailUrl?: string
+  sourceEmails?: DashboardSuggestionSourceEmail[]
 }
 
 export type DashboardSuggestion =

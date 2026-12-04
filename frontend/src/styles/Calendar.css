@@ -323,6 +323,14 @@
   white-space: nowrap;
 }
 
+.day-event-time {
+  flex: 0 0 auto;
+  color: #475569;
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .day-events-more {
   padding-left: 12px;
   color: #64748b;
@@ -411,6 +419,24 @@
   line-height: 1.4;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+.mini-subtitle {
+  color: #475569;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.mini-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #475569;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .mini-event-labels {

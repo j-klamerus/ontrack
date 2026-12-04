@@ -13,6 +13,10 @@ type DashboardUpcomingItemBase = {
   title: string
   date: string
   time: string
+  subtitle?: string
+  description?: string
+  allDay?: boolean
+  status?: string
 }
 
 export type DashboardUpcomingItem = DashboardUpcomingItemBase & (
@@ -26,6 +30,12 @@ export const toUpcomingCommitment = (commitment: Commitment): DashboardUpcomingI
   title: commitment.name,
   date: commitment.dueDate,
   time: commitment.dueTime,
+  subtitle: [
+    commitment.course,
+    commitment.sourceEmail ? `From: ${commitment.sourceEmail}` : ''
+  ].filter(Boolean).join(' · '),
+  description: commitment.description,
+  status: commitment.completed ? 'Completed' : undefined,
   kind: 'Commitment',
   category: commitment.category,
   priority: commitment.priority
@@ -37,6 +47,9 @@ export const toUpcomingEvent = (event: CalendarEvent): DashboardUpcomingItem => 
   title: event.title,
   date: event.date,
   time: event.time,
+  subtitle: event.googleSourceId !== undefined ? `${event.course} · Google copy` : event.course,
+  description: event.description,
+  allDay: event.googleAllDay,
   kind: 'Calendar event',
   category: event.category,
   priority: event.priority

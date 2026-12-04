@@ -438,7 +438,13 @@ test('repairs minor schema drift and neutralizes an email Gemini cannot analyze'
   process.env.GEMINI_API_KEY = 'test-key'
   process.env.GEMINI_MODEL = 'test-model'
   process.env.GEMINI_BATCH_SIZE = '2'
-  const good = { summary: 'ok', priority: 'Low', important: false, spamLikelihood: 0, signals: ['General'], commitments: [] }
+  const good = {
+    summary: 'ok', priority: 'Low', important: false, spamLikelihood: 0, signals: ['General'], commitments: [],
+    events: [
+      { title: 'Biology review', date: '2026-12-10', time: '13:30', course: 'Biology', category: 'Meeting', description: 'Room 12' },
+      { title: 'Invalid event', date: '2026-02-31', time: '25:00', course: '', category: 'Meeting', description: '' }
+    ]
+  }
   let calls = 0
   globalThis.fetch = async () => {
     calls += 1
@@ -457,6 +463,14 @@ test('repairs minor schema drift and neutralizes an email Gemini cannot analyze'
     assert.equal(a.commitments[0].title.length, 240)
     assert.equal(a.commitments[0].confidence, 1)
     assert.equal(a.commitments[0].details.length, 500)
+    assert.deepEqual(a.events, [{
+      title: 'Biology review',
+      date: '2026-12-10',
+      time: '13:30',
+      course: 'Biology',
+      category: 'Meeting',
+      description: 'Room 12'
+    }])
     assert.equal(b.id, 'b')
     assert.equal(b.priority, 'Low')
   } finally {

@@ -1,6 +1,7 @@
 // Browser persistence and validation for the ordered rules used to set email priority.
 import type { EmailPriorityRule } from '../types/emailRule'
 import { getUserDataItem, setUserDataItem } from './userData'
+import { deduplicateEmailPriorityRules } from './emailRuleDeduplication'
 
 const STORAGE_KEY = 'ontrack-email-priority-rules'
 const priorityOrder: Record<EmailPriorityRule['priority'], number> = {
@@ -29,7 +30,7 @@ const isEmailPriorityRule = (value: unknown): value is EmailPriorityRule =>
   value.id.length > 0 &&
   value.id.length <= 100 &&
   typeof value.enabled === 'boolean' &&
-  ['sender', 'email', 'subject', 'body'].includes(String(value.field)) &&
+  ['sender', 'email', 'subject', 'body', 'subjectOrBody'].includes(String(value.field)) &&
   ['contains', 'regex'].includes(String(value.operator)) &&
   typeof value.pattern === 'string' &&
   (value.priority === 'High' || value.priority === 'Medium' || value.priority === 'Low')
@@ -76,12 +77,17 @@ export function getEmailPriorityRules(): EmailPriorityRule[] {
   }
 
   parsedRules.forEach(validateRule)
-  return sortEmailPriorityRulesByPriority(parsedRules)
+  const uniqueRules = deduplicateEmailPriorityRules(parsedRules)
+  if (JSON.stringify(uniqueRules) !== JSON.stringify(parsedRules)) {
+    setUserDataItem(STORAGE_KEY, JSON.stringify(sortEmailPriorityRulesByPriority(uniqueRules)))
+  }
+  return sortEmailPriorityRulesByPriority(uniqueRules)
 }
 
 /** Validates the ordered priority rules before storing them in browser storage. */
-export function saveEmailPriorityRules(rules: EmailPriorityRule[]): void {
-  const sortedRules = sortEmailPriorityRulesByPriority(rules)
-  sortedRules.forEach(validateRule)
+export function saveEmailPriorityRules(rules: EmailPriorityRule[]): EmailPriorityRule[] {
+  rules.forEach(validateRule)
+  const sortedRules = sortEmailPriorityRulesByPriority(deduplicateEmailPriorityRules(rules))
   setUserDataItem(STORAGE_KEY, JSON.stringify(sortedRules))
+  return sortedRules
 }

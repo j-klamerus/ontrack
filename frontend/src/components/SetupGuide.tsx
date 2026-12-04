@@ -42,7 +42,7 @@ const connectionConfig = {
     icon: Mail,
     check: getGmailConnectionStatus,
     start: startGmailConnection,
-    description: `On Track reads your Gmail (read-only) to find assignments, deadlines and important messages. You choose how many emails each scan covers, from ${MIN_EMAIL_SCAN_LIMIT} to ${MAX_EMAIL_SCAN_LIMIT}.`
+    description: `On Track analyzes your Gmail to find assignments, deadlines, and scheduled events, and can update message read status. You choose how many emails each scan covers, from ${MIN_EMAIL_SCAN_LIMIT} to ${MAX_EMAIL_SCAN_LIMIT}.`
   },
   calendar: {
     label: 'Google Calendar',

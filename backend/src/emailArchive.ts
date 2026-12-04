@@ -118,5 +118,12 @@ function isArchivedEmail(item: unknown): item is ArchivedEmail {
         typeof commitment.confidence === 'number' && commitment.confidence >= 0 && commitment.confidence <= 1 &&
         (commitment.details === undefined ||
           (typeof commitment.details === 'string' && commitment.details.length <= 500))
-    })
+    }) &&
+    (item.events === undefined || (Array.isArray(item.events) && item.events.every((event: unknown) =>
+      isRecord(event) && typeof event.title === 'string' && typeof event.date === 'string' &&
+      typeof event.time === 'string' && typeof event.course === 'string' &&
+      (event.category === 'Exam' || event.category === 'Meeting' ||
+        event.category === 'Appointment' || event.category === 'Other') &&
+      typeof event.description === 'string' && event.description.length <= 500
+    )))
 }

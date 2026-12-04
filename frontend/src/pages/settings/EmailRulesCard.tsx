@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { getEmailRules, saveEmailRules } from '../../services/emailRules'
 import type { EmailRule, EmailRuleField, EmailRuleOperator } from '../../types/emailRule'
+import { mergeLegacySubjectBodyRules } from '../../services/emailRuleDeduplication'
 import { buildRegexFromPhrases } from './regexBuilder'
 
 const baselineRuleDefinitions: Array<{
@@ -12,109 +13,49 @@ const baselineRuleDefinitions: Array<{
 }> = [
   {
     id: 'baseline-assignment-subject',
-    field: 'subject',
-    pattern: '\\b(?:assignment|homework|coursework|lab report|essay|proposal|project milestone|prototype|practice set|worksheet|problem set|submission)\\b',
-    label: 'Assignment'
-  },
-  {
-    id: 'baseline-assignment-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:assignment|homework|coursework|lab report|essay|proposal|project milestone|prototype|practice set|worksheet|problem set|submission|submit(?:ted|ting)?)\\b',
     label: 'Assignment'
   },
   {
     id: 'baseline-exam-subject',
-    field: 'subject',
+    field: 'subjectOrBody',
     pattern: '\\b(?:exam|midterm|quizzes?|test|lab practical|final (?:exam|assessment|test)|finals week)\\b',
-    label: 'Exam'
-  },
-  {
-    id: 'baseline-exam-body',
-    field: 'body',
-    pattern: '\\b(?:exam|midterm|quizzes?|test|lab practical|final (?:exam|assessment|test)|finals week)\\b',
-    label: 'Exam'
-  },
-  {
-    id: 'baseline-exam-quiz-subject',
-    field: 'subject',
-    pattern: '\\bquiz\\b',
-    label: 'Exam'
-  },
-  {
-    id: 'baseline-exam-quiz-body',
-    field: 'body',
-    pattern: '\\bquiz\\b',
     label: 'Exam'
   },
   {
     id: 'baseline-appointment-subject',
-    field: 'subject',
-    pattern: '\\b(?:appointments?|consultation|advising session|counseling session|office visit)\\b',
-    label: 'Appointment'
-  },
-  {
-    id: 'baseline-appointment-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:appointments?|consultation|advising session|counseling session|office visit)\\b',
     label: 'Appointment'
   },
   {
     id: 'baseline-meeting-subject',
-    field: 'subject',
-    pattern: '\\b(?:meeting|office hours|review session|study session|workshop|seminar|group discussion|volunteer fair|career fair|orientation)\\b',
-    label: 'Meeting'
-  },
-  {
-    id: 'baseline-meeting-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:meeting|office hours|review session|study session|workshop|seminar|group discussion|volunteer fair|career fair|orientation)\\b',
     label: 'Meeting'
   },
   {
     id: 'baseline-meeting-campus-events-subject',
-    field: 'subject',
-    pattern: '\\b(?:film nights?|game nights?|candidate forums?|information sessions?|peer support groups?|volunteer shifts?|internship fairs?)\\b',
-    label: 'Meeting'
-  },
-  {
-    id: 'baseline-meeting-campus-events-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:film nights?|game nights?|candidate forums?|information sessions?|peer support groups?|volunteer shifts?|internship fairs?)\\b',
     label: 'Meeting'
   },
   {
     id: 'baseline-deadline-subject',
-    field: 'subject',
-    pattern: '\\b(?:deadlines?|due(?: date)?|closes?|registration window|pickup window|return by|renew by)\\b',
-    label: 'Deadline'
-  },
-  {
-    id: 'baseline-deadline-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:deadlines?|due(?: date)?|closes?|registration window|pickup window|return by|renew by)\\b',
     label: 'Deadline'
   },
   {
     id: 'baseline-deadline-weekday-subject',
-    field: 'subject',
-    pattern: '\\b(?:by|through|until)\\s+(?:this\\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b',
-    label: 'Deadline'
-  },
-  {
-    id: 'baseline-deadline-weekday-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:by|through|until)\\s+(?:this\\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b',
     label: 'Deadline'
   },
   {
     id: 'baseline-other-subject',
-    field: 'subject',
-    pattern: '\\b(?:general announcement|campus news|campus update|security alert|account security|flu shot clinic|student notice)\\b',
-    label: 'Other'
-  },
-  {
-    id: 'baseline-other-body',
-    field: 'body',
+    field: 'subjectOrBody',
     pattern: '\\b(?:general announcement|campus news|campus update|security alert|account security|flu shot clinic|student notice)\\b',
     label: 'Other'
   }
@@ -126,6 +67,20 @@ const baselineRules: EmailRule[] = baselineRuleDefinitions.map((rule) => ({
   operator: 'regex'
 }))
 
+const legacyBaselineRulePairs = baselineRules.map((mergedRule) => ({
+  subjectId: mergedRule.id,
+  bodyId: mergedRule.id.replace(/-subject$/, '-body'),
+  mergedRule
+}))
+
+function getInitialRules(): EmailRule[] {
+  const savedRules = getEmailRules()
+  const mergedRules = mergeLegacySubjectBodyRules(savedRules, legacyBaselineRulePairs)
+  return JSON.stringify(mergedRules) === JSON.stringify(savedRules)
+    ? savedRules
+    : saveEmailRules(mergedRules)
+}
+
 // Extra examples are optional; baseline rules handle the six shared categories.
 const optionalRules: EmailRule[] = [
   {
@@ -135,14 +90,6 @@ const optionalRules: EmailRule[] = [
     operator: 'regex',
     pattern: '\\b(CIT|BIO|MATH|CS)\\s?\\d{3}\\b|quiz|assignment|proposal|project milestone|practice set',
     label: 'Academic'
-  },
-  {
-    id: 'demo-deadline',
-    enabled: true,
-    field: 'body',
-    operator: 'regex',
-    pattern: '\\b(due|deadline|closes|by Friday|registration closes)\\b',
-    label: 'Deadline'
   },
   {
     id: 'demo-campus-events',
@@ -183,6 +130,7 @@ type EmailRuleSet = {
   name: string
   description: string
   rules: EmailRule[]
+  legacyRuleIds?: string[]
 }
 
 const ruleSets: EmailRuleSet[] = [
@@ -190,7 +138,8 @@ const ruleSets: EmailRuleSet[] = [
     id: 'baseline',
     name: 'Baseline categories',
     description: 'Classifies email into Assignment, Exam, Meeting, Appointment, Deadline, and Other.',
-    rules: baselineRules
+    rules: baselineRules,
+    legacyRuleIds: baselineRules.map(({ id }) => id.replace(/-subject$/, '-body'))
   },
   {
     id: 'optional',
@@ -204,7 +153,8 @@ const fieldLabels: Record<EmailRuleField, string> = {
   sender: 'Sender name',
   email: 'Sender address',
   subject: 'Subject',
-  body: 'Message body'
+  body: 'Message body',
+  subjectOrBody: 'Subject or message body'
 }
 
 type EmailRulesState = {
@@ -216,7 +166,7 @@ type EmailRulesState = {
 function EmailRulesCard() {
   const [state, setState] = useState<EmailRulesState>(() => {
     try {
-      return { rules: getEmailRules(), error: '' }
+      return { rules: getInitialRules(), error: '' }
     } catch (loadError) {
       return {
         rules: [],
@@ -235,8 +185,8 @@ function EmailRulesCard() {
   // Persist first so failed validation/storage never leaves the UI showing unsaved rules.
   const updateRules = (nextRules: EmailRule[]): boolean => {
     try {
-      saveEmailRules(nextRules)
-      setState({ rules: nextRules, error: '' })
+      const savedRules = saveEmailRules(nextRules)
+      setState({ rules: savedRules, error: '' })
       return true
     } catch (saveError) {
       setState((currentState) => ({
@@ -303,12 +253,19 @@ function EmailRulesCard() {
       return
     }
 
-    const existingSetIds = new Set(ruleSet.rules.map(({ id }) => id))
+    const existingSetIds = new Set([
+      ...ruleSet.rules.map(({ id }) => id),
+      ...(ruleSet.legacyRuleIds ?? [])
+    ])
     const existingSetIndexes = rules
       .map(({ id }, index) => existingSetIds.has(id) ? index : -1)
       .filter((index) => index >= 0)
     const baselineIndexes = rules
-      .map(({ id }, index) => baselineRules.some((rule) => rule.id === id) ? index : -1)
+      .map(({ id }, index) =>
+        baselineRules.some((rule) => rule.id === id) || ruleSets.some((set) => set.legacyRuleIds?.includes(id))
+          ? index
+          : -1
+      )
       .filter((index) => index >= 0)
     const insertionIndex = existingSetIndexes.length > 0
       ? existingSetIndexes[existingSetIndexes.length - 1] + 1
@@ -319,12 +276,15 @@ function EmailRulesCard() {
           : 0
     const nextRules = [...rules]
     nextRules.splice(insertionIndex, 0, ...missingRules)
-    updateRules(nextRules)
+    updateRules(mergeLegacySubjectBodyRules(nextRules, legacyBaselineRulePairs))
   }
 
   // Remove preset-owned rules as a group without affecting custom rules.
   const unloadRuleSet = (ruleSet: EmailRuleSet) => {
-    const ruleSetIds = new Set(ruleSet.rules.map(({ id }) => id))
+    const ruleSetIds = new Set([
+      ...ruleSet.rules.map(({ id }) => id),
+      ...(ruleSet.legacyRuleIds ?? [])
+    ])
     updateRules(rules.filter(({ id }) => !ruleSetIds.has(id)))
   }
 
@@ -342,6 +302,7 @@ function EmailRulesCard() {
           Field
           <select id="email-rule-field" value={field} onChange={(event) => setField(event.target.value as EmailRuleField)}>
             <option value="subject">Subject</option>
+            <option value="subjectOrBody">Subject or message body</option>
             <option value="sender">Sender name</option>
             <option value="email">Sender address</option>
             <option value="body">Message body</option>
@@ -428,8 +389,11 @@ function EmailRulesCard() {
 
       <div className="email-rule-sets" aria-label="Rule sets">
         {ruleSets.map((ruleSet) => {
-          const ruleSetIds = new Set(ruleSet.rules.map(({ id }) => id))
-          const loadedCount = rules.filter(({ id }) => ruleSetIds.has(id)).length
+          const loadedCount = ruleSet.rules.filter((rule, index) =>
+            rules.some(({ id }) =>
+              id === rule.id || id === ruleSet.legacyRuleIds?.[index]
+            )
+          ).length
           const missingCount = ruleSet.rules.length - loadedCount
 
           return (
@@ -484,7 +448,10 @@ function EmailRulesCard() {
       ) : (
         <div className="email-rule-list" aria-label="Saved email rules">
           {rules.map((rule, index) => (
-            <div className="email-rule-row" key={rule.id}>
+            <div
+              className={`email-rule-row ${rule.field === 'subjectOrBody' ? 'email-rule-row-subject-or-body' : ''}`}
+              key={rule.id}
+            >
               <div className="email-rule-content">
                 <div className="email-rule-title-row">
                   <strong className="email-rule-title">{rule.label}</strong>
@@ -494,8 +461,11 @@ function EmailRulesCard() {
                 </div>
                 <div className="email-rule-condition">
                   <span className="email-rule-step">IF</span>
+                  <span className={rule.field === 'subjectOrBody' ? 'email-rule-field-subject-or-body' : undefined}>
+                    {fieldLabels[rule.field]}
+                  </span>
                   <span>
-                    {fieldLabels[rule.field]} {rule.operator === 'contains' ? 'contains' : 'matches this regex'}
+                    {rule.operator === 'contains' ? 'contains' : 'matches this regex'}
                   </span>
                 </div>
                 <code className="email-rule-pattern">

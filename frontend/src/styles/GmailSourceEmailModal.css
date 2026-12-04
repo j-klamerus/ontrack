@@ -104,6 +104,41 @@
   margin: 18px 0;
 }
 
+.gmail-source-email-list {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0;
+}
+
+.gmail-source-email-choice {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  cursor: pointer;
+  text-align: left;
+}
+
+.gmail-source-email-choice[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-surface-soft);
+}
+
+.gmail-source-email-choice span:first-child {
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.gmail-source-email-choice span:last-child {
+  color: var(--color-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .gmail-source-email-meta p {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);

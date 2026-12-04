@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
+import GmailSourceEmailModal from '../../components/GmailSourceEmailModal'
 import type { EventCategory, EventPriority } from '../../types/calendarEvent'
 import type { CalendarSuggestion } from './types'
 import { formatFullDate, formatTime } from './formatters'
@@ -29,6 +31,8 @@ function CalendarSuggestionsPanel({
   onDismissSuggestion,
   onSaveSuggestion
 }: CalendarSuggestionsPanelProps) {
+  const [sourceEmailSuggestion, setSourceEmailSuggestion] = useState<CalendarSuggestion | null>(null)
+
   return (
     <section className="calendar-panel suggested-events-panel" aria-labelledby="calendar-suggested-events-heading">
       <div className="suggested-events-panel-header">
@@ -51,6 +55,17 @@ function CalendarSuggestionsPanel({
                 dateLabel={`${formatFullDate(suggestion.date)} · ${formatTime(suggestion.time)}`}
                 subtitle={suggestion.course}
                 description={suggestion.description}
+                sourceAction={(
+                  <button
+                    type="button"
+                    onClick={() => setSourceEmailSuggestion(suggestion)}
+                    aria-haspopup="dialog"
+                  >
+                    {suggestion.sourceEmails && suggestion.sourceEmails.length > 1
+                      ? `View source emails (${suggestion.sourceEmails.length})`
+                      : 'View source email'}
+                  </button>
+                )}
                 isSuggestion
                 isEditing={isEditing}
                 actionsPlacement="bottom"
@@ -165,6 +180,13 @@ function CalendarSuggestionsPanel({
         </div>
       ) : (
         <p className="empty-upcoming">No suggested events to review.</p>
+      )}
+      {sourceEmailSuggestion && (
+        <GmailSourceEmailModal
+          key={sourceEmailSuggestion.id}
+          source={sourceEmailSuggestion}
+          onClose={() => setSourceEmailSuggestion(null)}
+        />
       )}
     </section>
   )

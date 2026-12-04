@@ -45,7 +45,9 @@ function CalendarGrid({
               key={isoDay}
               type="button"
               className={`day-cell ${isCurrentMonth ? '' : 'muted'} ${isWeekend ? 'weekend' : ''} ${isSelected ? 'selected' : ''} ${isToday ? 'today' : ''}`}
-              aria-label={`${formatFullDate(isoDay)}: ${dayItems.map((item) => `${item.category} ${item.kind}, ${item.priority} priority: ${item.title}`).join(', ') || 'No events or commitments'}`}
+              aria-label={`${formatFullDate(isoDay)}: ${dayItems.map((item) =>
+                `${item.category} ${item.kind}, ${item.priority} priority: ${item.title}${item.subtitle ? `, ${item.subtitle}` : ''}${item.description ? `, ${item.description}` : ''}`
+              ).join(', ') || 'No events or commitments'}`}
               onClick={() => onSelectDate(day)}
             >
               <span className="day-number">{day.getDate()}</span>
@@ -55,13 +57,19 @@ function CalendarGrid({
                     <span
                       className={`day-event priority-${item.priority.toLowerCase()} ${item.kind === 'Commitment' ? 'day-commitment' : ''}`}
                       key={item.id}
-                      title={`${item.kind === 'Calendar event' ? 'Calendar Event' : item.kind} (${item.category}): ${item.title}`}
+                      title={[
+                        `${item.kind === 'Calendar event' ? 'Calendar Event' : item.kind} (${item.category}): ${item.title}`,
+                        item.subtitle,
+                        item.time ? formatTime(item.time) : item.allDay ? 'All day' : '',
+                        item.description
+                      ].filter(Boolean).join(' · ')}
                     >
                       <span
                         className={`type-marker ${item.kind === 'Commitment' ? 'type-marker-commitment' : 'type-marker-event'}`}
                         style={{ backgroundColor: item.color }}
                         aria-hidden="true"
                       />
+                      {item.time && <span className="day-event-time">{formatTime(item.time)}</span>}
                       <span className="day-event-title">{item.title}</span>
                     </span>
                   ))}
@@ -105,7 +113,15 @@ function CalendarGrid({
                       </span>
                     </div>
                     <span className="mini-title">{item.title}</span>
-                    <span className="mini-meta">{item.allDay ? 'All day' : item.date !== isoDay ? 'Continues' : formatTime(item.time)}</span>
+                    {item.subtitle && <span className="mini-subtitle">{item.subtitle}</span>}
+                    {item.description && <span className="mini-description">{item.description}</span>}
+                    <span className="mini-meta">
+                      {item.allDay
+                        ? 'All day'
+                        : item.date !== isoDay
+                          ? 'Continues'
+                          : item.time ? formatTime(item.time) : 'Time not set'}
+                    </span>
                   </div>
                 )) : <span className="no-events">No items</span>}
               </div>

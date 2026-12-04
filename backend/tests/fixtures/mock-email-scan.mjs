@@ -7,6 +7,7 @@ google.auth.OAuth2 = class {
 google.gmail = () => ({
   users: {
     messages: {
+      batchModify: async () => ({ data: {} }),
       list: async ({ maxResults }) => ({
         // A 30-email scan uses ids whose second Gemini batch hangs until aborted (see the fetch mock).
         data: { messages: Array.from({ length: maxResults }, (_, index) => ({ id: `${maxResults === 30 ? 'slow' : 'message'}-${index}` })) }
@@ -46,7 +47,7 @@ globalThis.fetch = async (input, init) => {
   }
   const analyses = emails.map(({ id }) => ({
     id, summary: 'Test summary', priority: 'Low', important: false,
-    spamLikelihood: 0, signals: ['General'], commitments: []
+    spamLikelihood: 0, signals: ['General'], commitments: [], events: []
   }))
   return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(analyses) }] }, finishReason: 'STOP' }] })
 }

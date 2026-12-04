@@ -2,6 +2,7 @@
 import type { EmailPriority } from '../types/email'
 import type { EmailSpamPriorityThreshold, EmailSpamRule, EmailSpamSettings } from '../types/emailRule'
 import { getUserDataItem, setUserDataItem } from './userData'
+import { deduplicateBlockedSenders, deduplicateEmailSpamRules } from './emailRuleDeduplication'
 
 const STORAGE_KEY = 'ontrack-email-spam-settings'
 const emptySettings: EmailSpamSettings = {
@@ -33,7 +34,7 @@ const isEmailSpamRule = (value: unknown): value is EmailSpamRule =>
   value.id.length > 0 &&
   value.id.length <= 100 &&
   typeof value.enabled === 'boolean' &&
-  ['sender', 'email', 'subject', 'body'].includes(String(value.field)) &&
+  ['sender', 'email', 'subject', 'body', 'subjectOrBody'].includes(String(value.field)) &&
   ['contains', 'regex'].includes(String(value.operator)) &&
   typeof value.pattern === 'string'
 
@@ -102,13 +103,30 @@ export function getEmailSpamSettings(): EmailSpamSettings {
       }
     : parsedSettings
   validateSettings(normalizedSettings)
-  return normalizedSettings
+  const uniqueSettings = {
+    ...normalizedSettings,
+    rules: deduplicateEmailSpamRules(normalizedSettings.rules),
+    blockedSenders: deduplicateBlockedSenders(normalizedSettings.blockedSenders)
+  }
+  if (
+    uniqueSettings.rules.length !== normalizedSettings.rules.length ||
+    uniqueSettings.blockedSenders.length !== normalizedSettings.blockedSenders.length
+  ) {
+    setUserDataItem(STORAGE_KEY, JSON.stringify(uniqueSettings))
+  }
+  return uniqueSettings
 }
 
 /** Validates the complete spam configuration before storing it in this browser. */
-export function saveEmailSpamSettings(settings: EmailSpamSettings): void {
+export function saveEmailSpamSettings(settings: EmailSpamSettings): EmailSpamSettings {
   validateSettings(settings)
-  setUserDataItem(STORAGE_KEY, JSON.stringify(settings))
+  const uniqueSettings = {
+    ...settings,
+    rules: deduplicateEmailSpamRules(settings.rules),
+    blockedSenders: deduplicateBlockedSenders(settings.blockedSenders)
+  }
+  setUserDataItem(STORAGE_KEY, JSON.stringify(uniqueSettings))
+  return uniqueSettings
 }
 
 /** Save the Inbox visibility toggle without replacing the rest of the spam configuration. */

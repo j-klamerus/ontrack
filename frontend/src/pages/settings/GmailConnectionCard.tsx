@@ -27,8 +27,9 @@ function GmailConnectionCard({ user, connected, busyAction, error, onConnect, on
             </span>
           </div>
           <p className="gmail-connection-description">
-            Choose a scan size from {MIN_EMAIL_SCAN_LIMIT} to {MAX_EMAIL_SCAN_LIMIT} in Premium. Gmail is read-only;
-            analyzed emails are saved encrypted on this backend. Dated commitments are sent to Commitments for your review.
+            Choose a scan size from {MIN_EMAIL_SCAN_LIMIT} to {MAX_EMAIL_SCAN_LIMIT} in Premium. On Track analyzes Gmail
+            messages and can update their read status; it will not send email. Analyzed emails are saved encrypted on this
+            backend. Dated commitments are sent to Commitments for your review.
           </p>
           <section className="gmail-account-profile" aria-labelledby="student-profile-heading">
             <div className="gmail-account-profile-heading">

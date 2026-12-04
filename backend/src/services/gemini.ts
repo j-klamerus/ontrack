@@ -1,5 +1,14 @@
 import type { EmailForAnalysis } from './gmail.js'
 
+type EmailEventAnalysis = {
+  title: string
+  date: string
+  time: string
+  course: string
+  category: 'Exam' | 'Meeting' | 'Appointment' | 'Other'
+  description: string
+}
+
 export type EmailAnalysis = {
   id: string
   summary: string
@@ -13,13 +22,15 @@ export type EmailAnalysis = {
     confidence: number
     details?: string
   }>
+  events?: EmailEventAnalysis[]
 }
 
 const signalValues = ['Assignment', 'Deadline', 'Exam', 'Meeting', 'Appointment', 'General'] as const
 const priorityValues = ['High', 'Medium', 'Low'] as const
+const eventCategoryValues = ['Exam', 'Meeting', 'Appointment', 'Other'] as const
 const defaultBatchSize = 10
 /** Bump when the analysis prompt changes meaningfully so saved emails are analyzed again once. */
-export const ANALYSIS_VERSION = 3
+export const ANALYSIS_VERSION = 4
 
 class RetryableGeminiResponseError extends Error {}
 
@@ -80,8 +91,23 @@ const responseSchema = {
           required: ['title', 'dueAt', 'confidence', 'details'],
         },
       },
+      events: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            date: { type: 'string' },
+            time: { type: 'string' },
+            course: { type: 'string' },
+            category: { type: 'string', enum: [...eventCategoryValues] },
+            description: { type: 'string' },
+          },
+          required: ['title', 'date', 'time', 'course', 'category', 'description'],
+        },
+      },
     },
-    required: ['id', 'summary', 'priority', 'important', 'spamLikelihood', 'signals', 'commitments'],
+    required: ['id', 'summary', 'priority', 'important', 'spamLikelihood', 'signals', 'commitments', 'events'],
   },
 }
 
@@ -98,6 +124,16 @@ function validateAnalyses(value: unknown, sourceIds: Set<string>): EmailAnalysis
   if (!Array.isArray(value)) throw new Error('Gemini returned a result that was not a JSON array.')
 
   const clamp = (number: number) => Math.min(1, Math.max(0, number))
+  const isValidEventDate = (date: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+    if (!match) return false
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    const parsed = new Date(Date.UTC(year, month - 1, day))
+    return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
+  }
+  const isValidEventTime = (time: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
   const seenIds = new Set<string>()
   const analyses: EmailAnalysis[] = []
   for (const item of value) {
@@ -124,6 +160,22 @@ function validateAnalyses(value: unknown, sourceIds: Set<string>): EmailAnalysis
             details: typeof commitment.details === 'string' ? commitment.details.trim().slice(0, 500) : ''
           }]
         : [])
+    const events = (Array.isArray(item.events) ? item.events : []).flatMap((event) =>
+      isObject(event) && typeof event.title === 'string' &&
+      typeof event.date === 'string' && isValidEventDate(event.date) &&
+      typeof event.time === 'string' && isValidEventTime(event.time) &&
+      typeof event.course === 'string' &&
+      eventCategoryValues.includes(event.category as (typeof eventCategoryValues)[number]) &&
+      typeof event.description === 'string' && event.title.trim()
+        ? [{
+            title: event.title.trim().slice(0, 240),
+            date: event.date,
+            time: event.time,
+            course: event.course.trim().slice(0, 120),
+            category: event.category as EmailEventAnalysis['category'],
+            description: event.description.trim().slice(0, 500)
+          }]
+        : [])
 
     seenIds.add(item.id)
     analyses.push({
@@ -134,6 +186,7 @@ function validateAnalyses(value: unknown, sourceIds: Set<string>): EmailAnalysis
       spamLikelihood: clamp(item.spamLikelihood),
       signals: signals.length > 0 ? signals : ['General'],
       commitments,
+      events,
     })
   }
   if (analyses.length < value.length) {
@@ -166,11 +219,12 @@ Summarize the message accurately. Choose High priority only when prompt action o
 Set important to true when it likely needs student attention. spamLikelihood is a number from 0 to 1 for how likely the email is spam.
 Treat as spam (0.8 to 1.0): unsolicited promotional or marketing email, newsletters and deals from brands, product announcements, sales and discount offers, "we miss you" or re-engagement messages, bulk mass mailings, and any phishing, scam, or deceptive message. A bulk marketing email is spam even when it is from a legitimate company and has an unsubscribe link.
 Do not treat as spam (0.0 to 0.2): messages tied to something the recipient did or needs, such as order confirmations, receipts, delivery and shipping updates, billing and account notices, security alerts, password resets, and messages from schools, instructors, employers, or real people. Use values in between only when it is genuinely unclear.
-Use only the listed signal categories. Extract concrete assignments, exams, meetings, appointments, or deadlines as commitments.
+Use only the listed signal categories. Extract assignments and deadlines as commitments. Extract scheduled events the recipient is expected to attend (such as an exam, meeting, appointment, or class) as events. Do not duplicate a scheduled event as a commitment unless it has a separate action item.
 For each commitment, provide a concise details field with the specific action, deliverables, materials, or requirements stated in the email. Do not repeat the title or due date, and do not invent details. Use an empty string when the email gives no additional commitment details.
 Do not invent dates. For a commitment with no explicit due date/time, set dueAt to an empty string. Use ISO 8601 for known dates when possible.
 Return an empty commitments array if there are no concrete student commitments.
 List each real-world commitment once per email, even if the message mentions it several times.
+Only return an event when both its date and start time are explicitly stated or unambiguously relative to the email's receivedAt date. Resolve relative dates using receivedAt, not today's date. Return date as YYYY-MM-DD and time as 24-hour HH:mm in the event's stated local time. If either is missing or ambiguous, do not return that event. Use course only when stated; otherwise use an empty string. Choose category Exam, Meeting, Appointment, or Other. Put relevant location or joining details in description; do not invent them. Return an empty events array when there are no qualifying scheduled events.
 
 Email data (JSON):
 ${JSON.stringify(promptEmails)}`
@@ -342,6 +396,7 @@ async function analyzeBatch(
         spamLikelihood: 0,
         signals: ['General'],
         commitments: [],
+        events: [],
       })
       continue
     }

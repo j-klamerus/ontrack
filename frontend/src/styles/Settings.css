@@ -600,6 +600,20 @@
   background: #f8fafc;
 }
 
+.email-rule-row-subject-or-body {
+  border-color: #c5d8eb;
+  background: #f5f9fd;
+}
+
+.email-rule-field-subject-or-body {
+  padding: 2px 7px;
+  border: 1px solid #d2e1f0;
+  border-radius: 999px;
+  background: #eaf2fa;
+  color: #45627f;
+  font-weight: 600;
+}
+
 .email-rule-content {
   display: flex;
   flex: 1;

@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
-import GmailSourceEmailModal, { type GmailCommitmentSuggestion } from '../../components/GmailSourceEmailModal'
+import GmailSourceEmailModal from '../../components/GmailSourceEmailModal'
 import type { EventCategory, EventPriority } from '../../types/calendarEvent'
 import type { DashboardSuggestion } from '../../types/dashboardSuggestion'
 import type { Priority } from '../../types/commitment'
@@ -35,8 +35,7 @@ function ReviewSuggestionsPanel({
   onDismiss,
   onSave
 }: ReviewSuggestionsPanelProps) {
-  const [sourceEmailSuggestion, setSourceEmailSuggestion] =
-    useState<GmailCommitmentSuggestion | null>(null)
+  const [sourceEmailSuggestion, setSourceEmailSuggestion] = useState<DashboardSuggestion | null>(null)
 
   return (
     <section className="dashboard-panel" aria-labelledby={headingId}>
@@ -65,15 +64,17 @@ function ReviewSuggestionsPanel({
                   ? suggestion.course
                   : suggestion.sourceEmail ? `From: ${suggestion.sourceEmail}` : undefined}
                 description={suggestion.description}
-                sourceAction={suggestion.kind === 'Commitment' ? (
+                sourceAction={(
                   <button
                     type="button"
                     onClick={() => setSourceEmailSuggestion(suggestion)}
                     aria-haspopup="dialog"
                   >
-                    View source email
+                    {suggestion.kind === 'Calendar event' && suggestion.sourceEmails && suggestion.sourceEmails.length > 1
+                      ? `View source emails (${suggestion.sourceEmails.length})`
+                      : 'View source email'}
                   </button>
-                ) : undefined}
+                )}
                 isSuggestion
                 isEditing={isEditing}
                 actionsPlacement="bottom"

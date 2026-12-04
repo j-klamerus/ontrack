@@ -8,30 +8,43 @@ import type {
   EmailSpamPriorityThreshold,
   EmailSpamSettings
 } from '../../types/emailRule'
+import { mergeLegacySubjectBodyRules } from '../../services/emailRuleDeduplication'
 import { buildRegexFromPhrases } from './regexBuilder'
 
 const baselineSpamRules: EmailSpamRule[] = [
   {
     id: 'baseline-spam-account-pressure-subject',
     enabled: true,
-    field: 'subject',
+    field: 'subjectOrBody',
     operator: 'regex',
-    pattern: '\\b(?:final notice|account (?:has been )?locked|verify your account|claim your prize|you have won)\\b'
-  },
-  {
-    id: 'baseline-spam-sensitive-request-body',
-    enabled: true,
-    field: 'body',
-    operator: 'regex',
-    pattern: '\\b(?:verify your identity immediately|confirm your payment details|click here to (?:verify|confirm)|account (?:has been )?locked|claim your prize|gift cards?)\\b'
+    pattern: '\\b(?:final notice|account (?:has been )?locked|verify your (?:account|identity immediately)|claim your prize|you have won|confirm your payment details|click here to (?:verify|confirm)|gift cards?)\\b'
   }
 ]
+
+const legacyBaselineSpamRulePairs = [{
+  subjectId: 'baseline-spam-account-pressure-subject',
+  bodyId: 'baseline-spam-sensitive-request-body',
+  mergedRule: baselineSpamRules[0]
+}]
+const baselineSpamRuleIds = new Set([
+  ...baselineSpamRules.map(({ id }) => id),
+  ...legacyBaselineSpamRulePairs.map(({ bodyId }) => bodyId)
+])
+
+function getInitialSpamSettings(): EmailSpamSettings {
+  const savedSettings = getEmailSpamSettings()
+  const mergedRules = mergeLegacySubjectBodyRules(savedSettings.rules, legacyBaselineSpamRulePairs)
+  return JSON.stringify(mergedRules) === JSON.stringify(savedSettings.rules)
+    ? savedSettings
+    : saveEmailSpamSettings({ ...savedSettings, rules: mergedRules })
+}
 
 const fieldLabels: Record<EmailRuleField, string> = {
   sender: 'Sender name',
   email: 'Sender address',
   subject: 'Subject',
-  body: 'Message body'
+  body: 'Message body',
+  subjectOrBody: 'Subject or message body'
 }
 
 type SpamSettingsState = EmailSpamSettings & { error: string }
@@ -43,7 +56,7 @@ const isSpamPriorityThreshold = (value: string): value is EmailSpamPriorityThres
 function EmailSpamSettingsCard() {
   const [state, setState] = useState<SpamSettingsState>(() => {
     try {
-      return { ...getEmailSpamSettings(), error: '' }
+      return { ...getInitialSpamSettings(), error: '' }
     } catch (loadError) {
       return {
         rules: [],
@@ -71,8 +84,8 @@ function EmailSpamSettingsCard() {
       showSpam: changes.showSpam ?? showSpam
     }
     try {
-      saveEmailSpamSettings(nextSettings)
-      setState({ ...nextSettings, error: '' })
+      const savedSettings = saveEmailSpamSettings(nextSettings)
+      setState({ ...savedSettings, error: '' })
       return true
     } catch (saveError) {
       setState((currentState) => ({
@@ -115,13 +128,19 @@ function EmailSpamSettingsCard() {
     const existingIds = new Set(rules.map(({ id }) => id))
     const missingRules = baselineSpamRules.filter(({ id }) => !existingIds.has(id))
     if (missingRules.length > 0) {
-      updateSettings({ rules: [...rules, ...missingRules], blockedSenders })
+      updateSettings({
+        rules: mergeLegacySubjectBodyRules([...rules, ...missingRules], legacyBaselineSpamRulePairs),
+        blockedSenders
+      })
     }
   }
 
   // Remove only baseline-owned rules, preserving custom rules and sender blocks.
   const unloadBaselineRules = () => {
-    const baselineIds = new Set(baselineSpamRules.map(({ id }) => id))
+    const baselineIds = new Set([
+      ...baselineSpamRules.map(({ id }) => id),
+      ...legacyBaselineSpamRulePairs.map(({ bodyId }) => bodyId)
+    ])
     updateSettings({
       rules: rules.filter(({ id }) => !baselineIds.has(id)),
       blockedSenders
@@ -141,6 +160,9 @@ function EmailSpamSettingsCard() {
       setSenderAddress('')
     }
   }
+
+  const hasBaselineRules = rules.some(({ id }) => baselineSpamRuleIds.has(id))
+  const hasAllBaselineRules = baselineSpamRules.every(({ id }) => rules.some((rule) => rule.id === id))
 
   return (
     <div className="settings-card email-rules-card">
@@ -185,6 +207,7 @@ function EmailSpamSettingsCard() {
             onChange={(event) => setField(event.target.value as EmailRuleField)}
           >
             <option value="subject">Subject</option>
+            <option value="subjectOrBody">Subject or message body</option>
             <option value="sender">Sender name</option>
             <option value="email">Sender address</option>
             <option value="body">Message body</option>
@@ -270,10 +293,10 @@ function EmailSpamSettingsCard() {
             <strong className="email-rule-title" id="email-spam-baseline-title">
               Baseline spam rules
             </strong>
-            <span className={`email-rule-status ${rules.some(({ id }) => baselineSpamRules.some((rule) => rule.id === id)) ? 'enabled' : 'disabled'}`}>
-              {baselineSpamRules.every(({ id }) => rules.some((rule) => rule.id === id))
+            <span className={`email-rule-status ${hasBaselineRules ? 'enabled' : 'disabled'}`}>
+              {hasAllBaselineRules
                 ? 'Loaded'
-                : rules.some(({ id }) => baselineSpamRules.some((rule) => rule.id === id))
+                : hasBaselineRules
                   ? 'Partially loaded'
                   : 'Not loaded'}
             </span>
@@ -287,9 +310,9 @@ function EmailSpamSettingsCard() {
             type="button"
             className="secondary-button"
             onClick={loadBaselineRules}
-            disabled={baselineSpamRules.every(({ id }) => rules.some((rule) => rule.id === id))}
+            disabled={hasAllBaselineRules}
           >
-            {rules.some(({ id }) => baselineSpamRules.some((rule) => rule.id === id))
+            {hasBaselineRules
               ? 'Restore missing'
               : 'Load set'}
           </button>
@@ -297,7 +320,7 @@ function EmailSpamSettingsCard() {
             type="button"
             className="email-rule-action email-rule-delete"
             onClick={unloadBaselineRules}
-            disabled={!rules.some(({ id }) => baselineSpamRules.some((rule) => rule.id === id))}
+            disabled={!hasBaselineRules}
           >
             Unload set
           </button>
@@ -363,7 +386,10 @@ function EmailSpamSettingsCard() {
       ) : (
         <div className="email-rule-list" aria-label="Saved email spam rules">
           {rules.map((rule) => (
-            <div className="email-rule-row" key={rule.id}>
+            <div
+              className={`email-rule-row ${rule.field === 'subjectOrBody' ? 'email-rule-row-subject-or-body' : ''}`}
+              key={rule.id}
+            >
               <div className="email-rule-content">
                 <div className="email-rule-title-row">
                   <strong className="email-rule-title">Spam match rule</strong>
@@ -373,8 +399,11 @@ function EmailSpamSettingsCard() {
                 </div>
                 <div className="email-rule-condition">
                   <span className="email-rule-step">IF</span>
+                  <span className={rule.field === 'subjectOrBody' ? 'email-rule-field-subject-or-body' : undefined}>
+                    {fieldLabels[rule.field]}
+                  </span>
                   <span>
-                    {fieldLabels[rule.field]} {rule.operator === 'contains' ? 'contains' : 'matches this regex'}
+                    {rule.operator === 'contains' ? 'contains' : 'matches this regex'}
                   </span>
                 </div>
                 <code className="email-rule-pattern">

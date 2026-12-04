@@ -1,5 +1,6 @@
 // Backend matching and ordering for category rules, priority rules, and spam detection.
-export type EmailRuleField = 'sender' | 'email' | 'subject' | 'body'
+export type EmailRuleField = 'sender' | 'email' | 'subject' | 'body' | 'subjectOrBody'
+export type EmailPriorityRuleField = EmailRuleField
 export type EmailRuleOperator = 'contains' | 'regex'
 export type EmailPriority = 'High' | 'Medium' | 'Low'
 
@@ -22,7 +23,7 @@ export type EmailRule = {
 export type EmailPriorityRule = {
   id: string
   enabled: boolean
-  field: EmailRuleField
+  field: EmailPriorityRuleField
   operator: EmailRuleOperator
   pattern: string
   priority: EmailPriority
@@ -55,7 +56,11 @@ export type EmailRuleEvaluation = {
   spamDetected: boolean
 }
 
-type RuleMatcher = Pick<EmailRule, 'field' | 'operator' | 'pattern'>
+type RuleMatcher = {
+  field: EmailPriorityRuleField
+  operator: EmailRuleOperator
+  pattern: string
+}
 
 type CompiledRule<TRule extends RuleMatcher> = {
   rule: TRule
@@ -74,13 +79,17 @@ const ruleMatches = <TRule extends RuleMatcher>(
   compiledRule: CompiledRule<TRule>
 ): boolean => {
   const { rule, regex } = compiledRule
-  const fieldValue = email[rule.field]
+  const fieldValues = rule.field === 'subjectOrBody'
+    ? [email.subject, email.body]
+    : [email[rule.field]]
 
   if (rule.operator === 'contains') {
-    return fieldValue.toLocaleLowerCase().includes(rule.pattern.toLocaleLowerCase())
+    return fieldValues.some((fieldValue) =>
+      fieldValue.toLocaleLowerCase().includes(rule.pattern.toLocaleLowerCase())
+    )
   }
 
-  return regex?.test(fieldValue) ?? false
+  return fieldValues.some((fieldValue) => regex?.test(fieldValue) ?? false)
 }
 
 /** Applies category, priority, and spam rules while preserving category ordering. */

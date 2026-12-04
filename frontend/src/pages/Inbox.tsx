@@ -1,5 +1,5 @@
 // Coordinates scanned Gmail messages, manual rule scans, derived signals, and Inbox filtering.
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/Inbox.css'
 import EmailListPanel from './inbox/EmailListPanel'
 import MessageDetailPanel from './inbox/MessageDetailPanel'
@@ -41,9 +41,10 @@ import {
   signalOptions,
   type EmailSort,
 } from './inbox/types'
-import { analyzeGmail, clearSavedGmailAnalyses, getSavedGmailAnalyses, stopGmailAnalysis, summarizeGmailAnalyses, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
+import { analyzeGmail, clearSavedGmailAnalyses, getSavedGmailAnalyses, getStableGmailNumericId, setGmailReadStates, stopGmailAnalysis, summarizeGmailAnalyses, toStudentEmails, type GmailAnalysis, type GmailAnalysisProgress } from '../services/gmailAnalysis'
 import { getEmailScanLimit, MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from '../services/emailScanLimit'
 import { saveGmailCommitmentSuggestions } from '../services/gmailCommitmentSuggestions'
+import { saveGmailEventSuggestions } from '../services/gmailEventSuggestions'
 
 type InboxProps = {
   onUnreadCountChange: (count: number) => void
@@ -96,6 +97,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   const [gmailActivity, setGmailActivity] = useState<string | null>(null)
   const [gmailAnalysisError, setGmailAnalysisError] = useState<string | null>(null)
   const [gmailPlannerMessage, setGmailPlannerMessage] = useState<string | null>(null)
+  const pendingReadStateIds = useRef(new Set<number>())
+  const autoReadAttempt = useRef<{ id: number | null; attempted: boolean }>({ id: null, attempted: false })
 
   useEffect(() => {
     let isMounted = true
@@ -536,14 +539,41 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
     )
   }
 
+  const setEmailReadState = useCallback(async (id: number, read: boolean) => {
+    const email = emails.find((item) => item.id === id)
+    if (!email || email.read === read || pendingReadStateIds.current.has(id)) return
+
+    pendingReadStateIds.current.add(id)
+    try {
+      if (email.source === 'gmail') {
+        const analysis = gmailAnalyses?.find((item) => getStableGmailNumericId(item.id) === id)
+        if (!analysis) throw new Error('Could not find the saved Gmail message to update.')
+        await setGmailReadStates([analysis.id], read)
+        setGmailAnalyses((current) => current === null
+          ? null
+          : current.map((item) => item.id === analysis.id ? { ...item, read } : item)
+        )
+        setGmailAnalysisError(null)
+      } else {
+        saveEmailReadState(id, read)
+        setLoadError(null)
+      }
+      setEmails((currentEmails) =>
+        currentEmails.map((item) => item.id === id ? { ...item, read } : item)
+      )
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to update email read status.'
+      if (email.source === 'gmail') setGmailAnalysisError(message)
+      else setLoadError(message)
+    } finally {
+      pendingReadStateIds.current.delete(id)
+    }
+  }, [emails, gmailAnalyses])
+
   const toggleRead = (id: number) => {
     const email = emails.find((item) => item.id === id)
 
-    if (!email) {
-      return
-    }
-
-    updateEmailState(id, { read: !email.read })
+    if (email) void setEmailReadState(id, !email.read)
   }
 
   const toggleImportant = (id: number) => {
@@ -585,16 +615,42 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
     })
   }
 
-  const markAllRead = () => {
-    const unreadIds = emails.filter((email) => !email.read).map((email) => email.id)
-    if (unreadIds.length === 0) {
+  const markAllRead = async () => {
+    const unreadEmails = emails.filter((email) => !email.read)
+    if (unreadEmails.length === 0) return
+
+    if (gmailAnalyses !== null) {
+      const analysesByInboxId = new Map(
+        gmailAnalyses.map((analysis) => [getStableGmailNumericId(analysis.id), analysis])
+      )
+      const gmailIds = unreadEmails.flatMap((email) => {
+        const analysis = analysesByInboxId.get(email.id)
+        return analysis ? [analysis.id] : []
+      })
+      if (gmailIds.length !== unreadEmails.length) {
+        setGmailAnalysisError('Could not find all saved Gmail messages to update.')
+        return
+      }
+      try {
+        await setGmailReadStates(gmailIds, true)
+        const updatedIds = new Set(gmailIds)
+        setGmailAnalyses((current) => current === null
+          ? null
+          : current.map((analysis) => updatedIds.has(analysis.id) ? { ...analysis, read: true } : analysis)
+        )
+        setEmails((currentEmails) =>
+          currentEmails.map((email) => !email.read ? { ...email, read: true } : email)
+        )
+        setGmailAnalysisError(null)
+      } catch (error) {
+        setGmailAnalysisError(error instanceof Error ? error.message : 'Unable to mark all emails as read.')
+      }
       return
     }
 
+    const unreadIds = unreadEmails.map((email) => email.id)
     try {
-      if (gmailAnalyses === null) {
         saveEmailReadStates(unreadIds, true)
-      }
       setEmails((currentEmails) =>
         currentEmails.map((email) => unreadIds.includes(email.id) ? { ...email, read: true } : email)
       )
@@ -603,6 +659,20 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       setLoadError(error instanceof Error ? error.message : 'Unable to mark all emails as read.')
     }
   }
+
+  useEffect(() => {
+    if (!selectedEmail) {
+      autoReadAttempt.current = { id: null, attempted: false }
+      return
+    }
+    if (autoReadAttempt.current.id !== selectedEmail.id) {
+      autoReadAttempt.current = { id: selectedEmail.id, attempted: false }
+    }
+    if (!selectedEmail.read && !autoReadAttempt.current.attempted) {
+      autoReadAttempt.current.attempted = true
+      void setEmailReadState(selectedEmail.id, true)
+    }
+  }, [selectedEmail, setEmailReadState])
 
   const handleGenerateReply = () => {
     if (!selectedEmail || suggestedReply) {
@@ -708,15 +778,24 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       let plannerMessage: string
       let plannerError: string | null = null
       try {
-        const addedCount = saveGmailCommitmentSuggestions(analyses)
-        plannerMessage = addedCount > 0
-          ? `${addedCount} dated commitment${addedCount === 1 ? '' : 's'} saved for review in the Commitments tab. Undated items stay in Inbox.`
-          : 'No new dated commitments were found; undated items stay in Inbox.'
+        const addedCommitments = saveGmailCommitmentSuggestions(analyses)
+        const addedEvents = saveGmailEventSuggestions(analyses)
+        const savedItems = [
+          ...(addedCommitments > 0
+            ? [`${addedCommitments} dated commitment${addedCommitments === 1 ? '' : 's'} saved for review in Commitments`]
+            : []),
+          ...(addedEvents > 0
+            ? [`${addedEvents} scheduled event${addedEvents === 1 ? '' : 's'} saved for review in Calendar`]
+            : [])
+        ]
+        plannerMessage = savedItems.length > 0
+          ? `${savedItems.join('. ')}.`
+          : 'No new dated commitments or scheduled events were found. Items without a clear date and time stay in Inbox.'
       } catch (error) {
         plannerMessage = ''
         plannerError = error instanceof Error
-          ? `Gmail loaded, but commitment suggestions could not be saved: ${error.message}`
-          : 'Gmail loaded, but commitment suggestions could not be saved.'
+          ? `Gmail loaded, but planner suggestions could not be saved: ${error.message}`
+          : 'Gmail loaded, but planner suggestions could not be saved.'
       }
 
       const nextViewState: InboxViewState = {

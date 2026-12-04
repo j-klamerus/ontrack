@@ -1,7 +1,8 @@
 import type { EmailPriority } from './email'
 
 // Shared rule contract for browser rule management and backend matching.
-export type EmailRuleField = 'sender' | 'email' | 'subject' | 'body'
+export type EmailRuleField = 'sender' | 'email' | 'subject' | 'body' | 'subjectOrBody'
+export type EmailPriorityRuleField = EmailRuleField
 export type EmailRuleOperator = 'contains' | 'regex'
 
 export type EmailRule = {
@@ -18,7 +19,7 @@ export type EmailPriorityRule = {
   // Array order is meaningful: the first matching enabled rule sets priority.
   id: string
   enabled: boolean
-  field: EmailRuleField
+  field: EmailPriorityRuleField
   operator: EmailRuleOperator
   pattern: string
   priority: EmailPriority

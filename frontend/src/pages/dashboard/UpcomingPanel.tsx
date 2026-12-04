@@ -29,7 +29,12 @@ function UpcomingPanel({ items, onViewInCalendar, onViewInCommitments }: Upcomin
               title={item.title}
               category={item.category}
               priority={item.priority}
-              dateLabel={formatDateTime(item.date, item.time)}
+              dateLabel={item.kind === 'Commitment'
+                ? `Due ${formatDateTime(item.date, item.time)}`
+                : `${item.allDay ? 'All day · ' : ''}${formatDateTime(item.date, item.time)}`}
+              subtitle={item.subtitle}
+              description={item.description}
+              status={item.status}
               expandActionsOnClick
               actionsPlacement="bottom"
               actions={(

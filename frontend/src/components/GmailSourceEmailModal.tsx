@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import type { DashboardSuggestion } from '../types/dashboardSuggestion'
+import type { DashboardSuggestionSourceEmail } from '../types/dashboardSuggestion'
 import type { GmailAnalysis } from '../services/gmailAnalysis'
 import { getSavedGmailAnalyses } from '../services/gmailAnalysis'
 import { findSourceGmailAnalysis } from '../services/gmailCommitmentSuggestions'
@@ -9,12 +10,15 @@ import '../styles/GmailSourceEmailModal.css'
 export type GmailCommitmentSuggestion = Extract<DashboardSuggestion, { kind: 'Commitment' }>
 
 export type GmailSourceEmailReference = {
+  kind?: DashboardSuggestion['kind']
   title: string
   date: string
   time: string
   description?: string
+  sourceEmail?: string
   sourceEmailId?: number
   sourceGmailId?: string
+  sourceEmails?: DashboardSuggestionSourceEmail[]
 }
 
 type GmailSourceEmailModalProps = {
@@ -29,10 +33,21 @@ function formatReceivedAt(value: string | null): string {
 }
 
 function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) {
-  const [email, setEmail] = useState<GmailAnalysis | null>(null)
+  const [emails, setEmails] = useState<GmailAnalysis[]>([])
+  const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const { sourceEmailId, sourceGmailId } = source
+  const sourceReferences = useMemo(() => source.sourceEmails?.length
+    ? source.sourceEmails
+    : sourceEmailId !== undefined || sourceGmailId
+      ? [{
+          ...(sourceEmailId !== undefined ? { sourceEmailId } : {}),
+          ...(sourceGmailId ? { sourceGmailId } : {}),
+          ...(source.sourceEmail ? { sender: source.sourceEmail } : {})
+        }]
+      : [], [source.sourceEmails, source.sourceEmail, sourceEmailId, sourceGmailId])
+  const email = emails.find((item) => item.id === selectedEmailId) ?? emails[0] ?? null
 
   useEffect(() => {
     let isActive = true
@@ -40,11 +55,23 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
     const loadSourceEmail = async () => {
       try {
         const analyses = await getSavedGmailAnalyses()
-        const sourceEmail = findSourceGmailAnalysis(analyses, { sourceEmailId, sourceGmailId })
-        if (!sourceEmail) {
-          throw new Error('This source email is no longer available in the saved Gmail archive.')
+        const foundEmails = sourceReferences.flatMap((reference) => {
+          const foundEmail = findSourceGmailAnalysis(analyses, reference)
+          return foundEmail ? [foundEmail] : []
+        })
+        if (foundEmails.length === 0) {
+          throw new Error(sourceReferences.length === 1
+            ? 'This source email is no longer available in the saved Gmail archive.'
+            : 'These source emails are no longer available in the saved Gmail archive.')
         }
-        if (isActive) setEmail(sourceEmail)
+        if (isActive) {
+          setEmails(foundEmails)
+          setSelectedEmailId(foundEmails[0].id)
+          if (foundEmails.length < sourceReferences.length) {
+            const missingCount = sourceReferences.length - foundEmails.length
+            setError(`${missingCount} source email${missingCount === 1 ? ' is' : 's are'} no longer available in the saved archive.`)
+          }
+        }
       } catch (loadError) {
         if (isActive) {
           setError(loadError instanceof Error ? loadError.message : 'Unable to load the source email.')
@@ -58,7 +85,7 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
     return () => {
       isActive = false
     }
-  }, [sourceEmailId, sourceGmailId])
+  }, [sourceReferences])
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -68,7 +95,9 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [onClose])
 
-  const dueLabel = `Due ${source.date}${source.time ? ` at ${source.time}` : ''}`
+  const dueLabel = source.kind === 'Calendar event'
+    ? `Scheduled ${source.date}${source.time ? ` at ${source.time}` : ''}`
+    : `Due ${source.date}${source.time ? ` at ${source.time}` : ''}`
 
   return (
     <div
@@ -85,7 +114,9 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
       >
         <header className="gmail-source-modal-header">
           <div>
-            <p className="gmail-source-modal-kicker">Source email</p>
+            <p className="gmail-source-modal-kicker">
+              {sourceReferences.length > 1 ? `Source emails (${sourceReferences.length})` : 'Source email'}
+            </p>
             <h2 id="gmail-source-modal-title">{email?.subject || 'Email details'}</h2>
           </div>
           <button type="button" className="gmail-source-modal-close" onClick={onClose} aria-label="Close email">
@@ -99,11 +130,30 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
         {email && (
           <div className="gmail-source-modal-content">
             <section className="gmail-source-commitment">
-              <p className="gmail-source-modal-kicker">Suggested commitment</p>
+              <p className="gmail-source-modal-kicker">
+                {source.kind === 'Calendar event' ? 'Suggested event' : 'Suggested commitment'}
+              </p>
               <h3>{source.title}</h3>
               <p className="gmail-source-commitment-date">{dueLabel}</p>
-              <p>{source.description || 'No additional commitment details were extracted.'}</p>
+              <p>{source.description || 'No additional details were extracted.'}</p>
             </section>
+
+            {emails.length > 1 && (
+              <div className="gmail-source-email-list" role="group" aria-label="Source emails">
+                {emails.map((sourceEmail, index) => (
+                  <button
+                    key={sourceEmail.id}
+                    type="button"
+                    className="gmail-source-email-choice"
+                    aria-pressed={sourceEmail.id === selectedEmailId}
+                    onClick={() => setSelectedEmailId(sourceEmail.id)}
+                  >
+                    <span>{sourceEmail.subject || '(no subject)'}</span>
+                    <span>{sourceEmail.sender} · {formatReceivedAt(sourceEmail.receivedAt)} · Email {index + 1}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="gmail-source-email-meta">
               <p><strong>From</strong><span>{email.sender}</span></p>

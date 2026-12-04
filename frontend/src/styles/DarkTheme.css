@@ -508,6 +508,17 @@
   background-color: var(--color-surface-soft);
 }
 
+:root[data-theme='dark'] .settings-page .email-rule-row-subject-or-body {
+  border-color: #3b5268;
+  background-color: #202c38;
+}
+
+:root[data-theme='dark'] .settings-page .email-rule-field-subject-or-body {
+  border-color: #435c74;
+  background-color: #2a3b4c;
+  color: #c1d5e8;
+}
+
 :root[data-theme='dark'] .settings-page .email-regex-help summary,
 :root[data-theme='dark'] .settings-page .email-regex-whole-words,
 :root[data-theme='dark'] .settings-page .email-regex-examples,

@@ -11,6 +11,8 @@ type CalendarScheduleItemBase = {
   date: string
   time: string
   allDay?: boolean
+  subtitle?: string
+  description?: string
   color: string
   category: EventCategory
   priority: Priority

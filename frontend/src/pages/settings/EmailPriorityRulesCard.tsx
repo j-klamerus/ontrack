@@ -2,11 +2,18 @@
 import { useState } from 'react'
 import {
   getEmailPriorityRules,
-  saveEmailPriorityRules,
-  sortEmailPriorityRulesByPriority
+  saveEmailPriorityRules
 } from '../../services/emailPriorityRules'
 import type { EmailPriority } from '../../types/email'
-import type { EmailPriorityRule, EmailRuleField, EmailRuleOperator } from '../../types/emailRule'
+import type {
+  EmailPriorityRule,
+  EmailPriorityRuleField,
+  EmailRuleOperator
+} from '../../types/emailRule'
+import {
+  areEquivalentEmailPriorityRules,
+  mergeLegacySubjectBodyRules
+} from '../../services/emailRuleDeduplication'
 import { buildRegexFromPhrases } from './regexBuilder'
 
 const priorityOptions: EmailPriority[] = ['High', 'Medium', 'Low']
@@ -15,15 +22,7 @@ const baselinePriorityRules: EmailPriorityRule[] = [
   {
     id: 'baseline-priority-high-subject',
     enabled: true,
-    field: 'subject',
-    operator: 'regex',
-    pattern: '\\b(?:urgent|asap|immediate(?:ly)?|action required|overdue|past due|due today|due tomorrow|final notice|account (?:has been )?locked)\\b',
-    priority: 'High'
-  },
-  {
-    id: 'baseline-priority-high-body',
-    enabled: true,
-    field: 'body',
+    field: 'subjectOrBody',
     operator: 'regex',
     pattern: '\\b(?:urgent|asap|immediate(?:ly)?|action required|overdue|past due|due today|due tomorrow|final notice|account (?:has been )?locked)\\b',
     priority: 'High'
@@ -31,15 +30,7 @@ const baselinePriorityRules: EmailPriorityRule[] = [
   {
     id: 'baseline-priority-medium-subject',
     enabled: true,
-    field: 'subject',
-    operator: 'regex',
-    pattern: '\\b(?:assignment|homework|coursework|exam|midterm|quizzes?|deadline|due date|appointment|meeting|registration|consultation|lab practical|project milestone)\\b',
-    priority: 'Medium'
-  },
-  {
-    id: 'baseline-priority-medium-body',
-    enabled: true,
-    field: 'body',
+    field: 'subjectOrBody',
     operator: 'regex',
     pattern: '\\b(?:assignment|homework|coursework|exam|midterm|quizzes?|deadlines?|due(?: date)?|appointment|meeting|registration|consultation|lab practical|project milestone|submit(?:ted|ting)?)\\b',
     priority: 'Medium'
@@ -47,20 +38,26 @@ const baselinePriorityRules: EmailPriorityRule[] = [
   {
     id: 'baseline-priority-low-subject',
     enabled: true,
-    field: 'subject',
-    operator: 'regex',
-    pattern: '\\b(?:general announcement|campus news|campus update|volunteer fair|newsletter|flu shot clinic|student notice)\\b',
-    priority: 'Low'
-  },
-  {
-    id: 'baseline-priority-low-body',
-    enabled: true,
-    field: 'body',
+    field: 'subjectOrBody',
     operator: 'regex',
     pattern: '\\b(?:general announcement|campus news|campus update|volunteer fair|newsletter|flu shot clinic|student notice)\\b',
     priority: 'Low'
   }
 ]
+
+const legacyBaselinePriorityRulePairs = baselinePriorityRules.map((mergedRule) => ({
+  subjectId: mergedRule.id,
+  bodyId: mergedRule.id.replace(/-subject$/, '-body'),
+  mergedRule
+}))
+
+function getInitialPriorityRules(): EmailPriorityRule[] {
+  const savedRules = getEmailPriorityRules()
+  const mergedRules = mergeLegacySubjectBodyRules(savedRules, legacyBaselinePriorityRulePairs)
+  return JSON.stringify(mergedRules) === JSON.stringify(savedRules)
+    ? savedRules
+    : saveEmailPriorityRules(mergedRules)
+}
 
 const secondaryPriorityRules: EmailPriorityRule[] = [
   {
@@ -84,7 +81,7 @@ const secondaryPriorityRules: EmailPriorityRule[] = [
     enabled: true,
     field: 'subject',
     operator: 'regex',
-    pattern: '\\b(?:quiz(?:zes)?|lab safety refresher|interview availability|library hold|scholarship application workshop|study abroad information session)\\b',
+    pattern: '\\b(?:lab safety refresher|interview availability|library hold|scholarship application workshop|study abroad information session)\\b',
     priority: 'Medium'
   },
   {
@@ -108,7 +105,7 @@ const secondaryPriorityRules: EmailPriorityRule[] = [
     enabled: true,
     field: 'subject',
     operator: 'regex',
-    pattern: '\\b(?:northlake weekly|calendar view|flu (?:shot )?clinic|candidate forum|account statement|transcript request received)\\b',
+    pattern: '\\b(?:northlake weekly|calendar view|flu clinic|candidate forum|account statement|transcript request received)\\b',
     priority: 'Low'
   }
 ]
@@ -118,6 +115,7 @@ type EmailPriorityRuleSet = {
   name: string
   description: string
   rules: EmailPriorityRule[]
+  legacyRuleIds?: string[]
 }
 
 const ruleSets: EmailPriorityRuleSet[] = [
@@ -125,7 +123,8 @@ const ruleSets: EmailPriorityRuleSet[] = [
     id: 'baseline-priorities',
     name: 'Baseline priorities',
     description: 'Looks for urgent language first, then common school tasks, then general notices.',
-    rules: baselinePriorityRules
+    rules: baselinePriorityRules,
+    legacyRuleIds: baselinePriorityRules.map(({ id }) => id.replace(/-subject$/, '-body'))
   },
   {
     id: 'secondary-priorities',
@@ -137,11 +136,12 @@ const ruleSets: EmailPriorityRuleSet[] = [
 
 const evaluationSetOrder = ['secondary-priorities', 'baseline-priorities']
 
-const fieldLabels: Record<EmailRuleField, string> = {
+const fieldLabels: Record<EmailPriorityRuleField, string> = {
   sender: 'Sender name',
   email: 'Sender address',
   subject: 'Subject',
-  body: 'Message body'
+  body: 'Message body',
+  subjectOrBody: 'Subject or message body'
 }
 
 type EmailPriorityRulesState = {
@@ -153,7 +153,7 @@ type EmailPriorityRulesState = {
 function EmailPriorityRulesCard() {
   const [state, setState] = useState<EmailPriorityRulesState>(() => {
     try {
-      return { rules: getEmailPriorityRules(), error: '' }
+      return { rules: getInitialPriorityRules(), error: '' }
     } catch (loadError) {
       return {
         rules: [],
@@ -161,7 +161,7 @@ function EmailPriorityRulesCard() {
       }
     }
   })
-  const [field, setField] = useState<EmailRuleField>('subject')
+  const [field, setField] = useState<EmailPriorityRuleField>('subject')
   const [operator, setOperator] = useState<EmailRuleOperator>('contains')
   const [pattern, setPattern] = useState('')
   const [priority, setPriority] = useState<EmailPriority>('Medium')
@@ -171,8 +171,7 @@ function EmailPriorityRulesCard() {
 
   const updateRules = (nextRules: EmailPriorityRule[]): boolean => {
     try {
-      const sortedRules = sortEmailPriorityRulesByPriority(nextRules)
-      saveEmailPriorityRules(sortedRules)
+      const sortedRules = saveEmailPriorityRules(nextRules)
       setState({ rules: sortedRules, error: '' })
       return true
     } catch (saveError) {
@@ -235,13 +234,17 @@ function EmailPriorityRulesCard() {
 
   // Restore missing baseline rules without replacing custom rules or their order.
   const loadRuleSet = (ruleSet: EmailPriorityRuleSet) => {
-    const existingIds = new Set(rules.map(({ id }) => id))
-    const missingRules = ruleSet.rules.filter(({ id }) => !existingIds.has(id))
+    const missingRules = ruleSet.rules.filter((rule) =>
+      !rules.some((existingRule) => areEquivalentEmailPriorityRules(existingRule, rule))
+    )
     if (missingRules.length === 0) {
       return
     }
 
-    const existingSetIds = new Set(ruleSet.rules.map(({ id }) => id))
+    const existingSetIds = new Set([
+      ...ruleSet.rules.map(({ id }) => id),
+      ...(ruleSet.legacyRuleIds ?? [])
+    ])
     const existingSetIndexes = rules
       .map(({ id }, index) => existingSetIds.has(id) ? index : -1)
       .filter((index) => index >= 0)
@@ -284,12 +287,15 @@ function EmailPriorityRulesCard() {
 
     const nextRules = [...rules]
     nextRules.splice(insertionIndex, 0, ...missingRules)
-    updateRules(nextRules)
+    updateRules(mergeLegacySubjectBodyRules(nextRules, legacyBaselinePriorityRulePairs))
   }
 
   // Remove baseline rules as a group while leaving custom rules in place.
   const unloadRuleSet = (ruleSet: EmailPriorityRuleSet) => {
-    const ruleSetIds = new Set(ruleSet.rules.map(({ id }) => id))
+    const ruleSetIds = new Set([
+      ...ruleSet.rules.map(({ id }) => id),
+      ...(ruleSet.legacyRuleIds ?? [])
+    ])
     updateRules(rules.filter(({ id }) => !ruleSetIds.has(id)))
   }
 
@@ -308,9 +314,10 @@ function EmailPriorityRulesCard() {
           <select
             id="email-priority-rule-field"
             value={field}
-            onChange={(event) => setField(event.target.value as EmailRuleField)}
+            onChange={(event) => setField(event.target.value as EmailPriorityRuleField)}
           >
             <option value="subject">Subject</option>
+            <option value="subjectOrBody">Subject or message body</option>
             <option value="sender">Sender name</option>
             <option value="email">Sender address</option>
             <option value="body">Message body</option>
@@ -404,8 +411,9 @@ function EmailPriorityRulesCard() {
 
       <div className="email-rule-sets" aria-label="Priority rule sets">
         {ruleSets.map((ruleSet) => {
-          const ruleSetIds = new Set(ruleSet.rules.map(({ id }) => id))
-          const loadedCount = rules.filter(({ id }) => ruleSetIds.has(id)).length
+          const loadedCount = ruleSet.rules.filter((rule) =>
+            rules.some((existingRule) => areEquivalentEmailPriorityRules(existingRule, rule))
+          ).length
           const missingCount = ruleSet.rules.length - loadedCount
 
           return (
@@ -466,7 +474,10 @@ function EmailPriorityRulesCard() {
       ) : (
         <div className="email-rule-list" aria-label="Saved email priority rules">
           {rules.map((rule, index) => (
-            <div className="email-rule-row" key={rule.id}>
+            <div
+              className={`email-rule-row ${rule.field === 'subjectOrBody' ? 'email-rule-row-subject-or-body' : ''}`}
+              key={rule.id}
+            >
               <div className="email-rule-content">
                 <div className="email-rule-title-row">
                   <strong className="email-rule-title">{rule.priority} priority</strong>
@@ -476,8 +487,11 @@ function EmailPriorityRulesCard() {
                 </div>
                 <div className="email-rule-condition">
                   <span className="email-rule-step">IF</span>
+                  <span className={rule.field === 'subjectOrBody' ? 'email-rule-field-subject-or-body' : undefined}>
+                    {fieldLabels[rule.field]}
+                  </span>
                   <span>
-                    {fieldLabels[rule.field]} {rule.operator === 'contains' ? 'contains' : 'matches this regex'}
+                    {rule.operator === 'contains' ? 'contains' : 'matches this regex'}
                   </span>
                 </div>
                 <code className="email-rule-pattern">

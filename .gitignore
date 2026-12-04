@@ -11,6 +11,7 @@ build/
 frontend/dist/
 backend/dist/
 backend/.ontrack-data/
+.github/
 
 *.log
 npm-debug.log*
