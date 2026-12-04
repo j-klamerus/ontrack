@@ -235,6 +235,25 @@ app.get('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedReq
 
 const activeEmailScans = new Map<string, AbortController>()
 
+app.delete('/api/gmail/connection', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
+  if (!req.userId) {
+    res.status(401).json({ error: 'Sign in before disconnecting Gmail.' })
+    return
+  }
+  res.set('Cache-Control', 'no-store')
+  if (activeEmailScans.has(req.userId)) {
+    res.status(409).json({ error: 'Stop the running scan before disconnecting Gmail.' })
+    return
+  }
+  try {
+    await connectionStore.delete('gmail', req.userId)
+    res.json({ disconnected: true })
+  } catch (error) {
+    console.error('Gmail disconnection failed:', error)
+    res.status(500).json({ error: 'Unable to disconnect Gmail.' })
+  }
+})
+
 app.delete('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   if (!req.userId) {
     res.status(401).json({ error: 'Sign in to clear saved emails.' })

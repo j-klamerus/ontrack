@@ -5,12 +5,13 @@ import { MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from '../../services/email
 type GmailConnectionCardProps = {
   user: UserProfile
   connected: boolean
-  busy: boolean
+  busyAction: 'connect' | 'disconnect' | null
   error: string | null
   onConnect: () => void
+  onDisconnect: () => void
 }
 
-function GmailConnectionCard({ user, connected, busy, error, onConnect }: GmailConnectionCardProps) {
+function GmailConnectionCard({ user, connected, busyAction, error, onConnect, onDisconnect }: GmailConnectionCardProps) {
   return (
     <section className="settings-card gmail-connection-card" aria-labelledby="gmail-connection-heading">
       <div className="gmail-connection-main">
@@ -48,8 +49,23 @@ function GmailConnectionCard({ user, connected, busy, error, onConnect }: GmailC
         </div>
       </div>
       <div className="gmail-connection-action">
-        <button type="button" className="primary-button" onClick={onConnect} disabled={busy}>
-          {busy ? 'Connecting...' : connected ? 'Reconnect Gmail' : 'Connect Gmail'}
+        {connected && (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onDisconnect}
+            disabled={busyAction !== null}
+          >
+            {busyAction === 'disconnect' ? 'Disconnecting...' : 'Disconnect Gmail'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="primary-button"
+          onClick={onConnect}
+          disabled={busyAction !== null}
+        >
+          {busyAction === 'connect' ? 'Connecting...' : connected ? 'Reconnect Gmail' : 'Connect Gmail'}
         </button>
       </div>
       {error && <p className="settings-error gmail-connection-error" role="alert">{error}</p>}

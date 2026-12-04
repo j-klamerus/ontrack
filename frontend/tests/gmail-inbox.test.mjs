@@ -81,6 +81,64 @@ test('loads the authenticated email archive and surfaces storage errors', async 
   }
 })
 
+test('disconnects Gmail with an authenticated request and reports service errors', async () => {
+  process.env.VITE_SUPABASE_URL = 'https://test.invalid'
+  process.env.VITE_SUPABASE_ANON_KEY = 'test-key'
+  const originalFetch = globalThis.fetch
+  let response = Response.json({ disconnected: true })
+  let request
+  globalThis.fetch = async (url, init) => {
+    request = { url: String(url), init }
+    return response
+  }
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { getSupabaseClient } = await server.ssrLoadModule('/src/services/supabase.ts')
+    getSupabaseClient().auth.getSession = async () => ({
+      data: { session: { access_token: 'signed-in-user' } },
+      error: null
+    })
+    const { disconnectGmail } = await server.ssrLoadModule('/src/services/gmailAnalysis.ts')
+    await disconnectGmail()
+    assert.match(request.url, /\/api\/gmail\/connection$/)
+    assert.equal(request.init.method, 'DELETE')
+    assert.equal(request.init.headers.Authorization, 'Bearer signed-in-user')
+
+    response = Response.json({ error: 'Unable to disconnect Gmail.' }, { status: 500 })
+    await assert.rejects(disconnectGmail(), /Unable to disconnect Gmail/)
+  } finally {
+    await server.close()
+    globalThis.fetch = originalFetch
+    delete process.env.VITE_SUPABASE_URL
+    delete process.env.VITE_SUPABASE_ANON_KEY
+  }
+})
+
+test('shows Disconnect Gmail only while a Gmail connection exists', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { default: GmailConnectionCard } = await server.ssrLoadModule('/src/pages/settings/GmailConnectionCard.tsx')
+    const props = {
+      user: { name: 'Student', email: 'student@example.test' },
+      connected: true,
+      busyAction: null,
+      error: null,
+      onConnect() {},
+      onDisconnect() {}
+    }
+    const connectedHtml = renderToStaticMarkup(createElement(GmailConnectionCard, props))
+    assert.match(connectedHtml, /Disconnect Gmail/)
+
+    const disconnectedHtml = renderToStaticMarkup(createElement(GmailConnectionCard, {
+      ...props,
+      connected: false
+    }))
+    assert.doesNotMatch(disconnectedHtml, /Disconnect Gmail/)
+  } finally {
+    await server.close()
+  }
+})
+
 test('scans a full inbox in bounded requests and preserves global result ordering', async () => {
   const originalFetch = globalThis.fetch
   const requests = []

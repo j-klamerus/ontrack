@@ -66,6 +66,11 @@ export async function getGmailConnectionStatus(): Promise<boolean> {
   return body.connected
 }
 
+export async function disconnectGmail(): Promise<void> {
+  const body = await readApiJson(await authenticatedFetch('/api/gmail/connection', { method: 'DELETE' }))
+  if (body.disconnected !== true) throw new Error('The Gmail disconnect response was invalid.')
+}
+
 export async function startGmailConnection(): Promise<string> {
   const body = await readApiJson(await authenticatedFetch('/auth/google/start'))
   if (typeof body.authorizationUrl !== 'string') throw new Error('The Gmail authorization URL was missing.')

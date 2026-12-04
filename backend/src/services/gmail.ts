@@ -93,9 +93,10 @@ async function fetchEmail(gmail: gmail_v1.Gmail, id: string, onRetry?: () => voi
       response = await gmail.users.messages.get({ userId: 'me', id, format: 'full' })
       break
     } catch (error) {
-      if (!isGmailRateLimitError(error) || attempt >= RETRY_DELAYS_MS.length) throw error
+      const retryDelay = RETRY_DELAYS_MS[attempt]
+      if (!isGmailRateLimitError(error) || retryDelay === undefined) throw error
       onRetry?.()
-      await wait(RETRY_DELAYS_MS[attempt])
+      await wait(retryDelay)
     }
   }
   const message = response.data
@@ -131,7 +132,9 @@ export async function fetchEmailsById(
     while (next < ids.length) {
       const index = next
       next += 1
-      results[index] = await fetchEmail(gmail, ids[index], onRetry)
+      const id = ids[index]
+      if (id === undefined) throw new Error('Email scan queue contained a missing Gmail ID.')
+      results[index] = await fetchEmail(gmail, id, onRetry)
     }
   }
   await Promise.all(Array.from({ length: Math.min(FETCH_CONCURRENCY, ids.length) }, worker))

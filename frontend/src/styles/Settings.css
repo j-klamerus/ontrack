@@ -134,13 +134,22 @@
   font-weight: 600;
 }
 
-.gmail-connection-action .primary-button {
+.gmail-connection-action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.gmail-connection-action .primary-button,
+.gmail-connection-action .secondary-button {
   min-height: 48px;
   padding: 12px 20px;
   white-space: nowrap;
 }
 
-.gmail-connection-action .primary-button:disabled {
+.gmail-connection-action .primary-button:disabled,
+.gmail-connection-action .secondary-button:disabled {
   cursor: wait;
   opacity: 0.7;
 }

@@ -187,7 +187,7 @@ ${JSON.stringify(promptEmails)}`
   }
   let response: Response | undefined
   for (let attempt = 0; attempt <= 2; attempt += 1) {
-    response = await fetch(url, { ...request, signal })
+    response = await fetch(url, { ...request, ...(signal ? { signal } : {}) })
     if (response.status !== 503 || attempt === 2) break
     onActivity?.(`Gemini is busy. Retrying request (${attempt + 1} of 2)...`)
     await response.arrayBuffer()
@@ -367,7 +367,7 @@ export async function analyzeEmails(
     current: model,
     fallback: process.env.GEMINI_FALLBACK_MODEL?.trim() || undefined,
     usingFallback: false,
-    signal,
+    ...(signal ? { signal } : {}),
   }
   const analyses: EmailAnalysis[] = []
   const total = Math.ceil(emails.length / batchSize)

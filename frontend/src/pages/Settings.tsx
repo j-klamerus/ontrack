@@ -27,7 +27,7 @@ import type { EventCategoryDefinition } from '../constants/eventCategories'
 import CategorySettingsCard from './settings/CategorySettingsCard'
 import GmailConnectionCard from './settings/GmailConnectionCard'
 import PreferenceSettingsCards from './settings/PreferenceSettingsCards'
-import { getGmailConnectionStatus, startGmailConnection } from '../services/gmailAnalysis'
+import { disconnectGmail, getGmailConnectionStatus, startGmailConnection } from '../services/gmailAnalysis'
 import { preserveSessionForGoogleOAuthRedirect } from '../services/supabase'
 import { getUserDataItem, removeUserDataItem, setUserDataItem } from '../services/userData'
 import type { SettingsState } from './settings/types'
@@ -162,7 +162,7 @@ function Settings({
     return () => { active = false }
   }, [userId])
   const [gmailConnected, setGmailConnected] = useState(false)
-  const [gmailBusy, setGmailBusy] = useState(false)
+  const [gmailAction, setGmailAction] = useState<'connect' | 'disconnect' | null>(null)
   const [gmailError, setGmailError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -174,7 +174,7 @@ function Settings({
   }, [])
 
   const handleConnectGmail = async () => {
-    setGmailBusy(true)
+    setGmailAction('connect')
     setGmailError(null)
     try {
       const authorizationUrl = await startGmailConnection()
@@ -182,7 +182,24 @@ function Settings({
       window.location.assign(authorizationUrl)
     } catch (error) {
       setGmailError(error instanceof Error ? error.message : 'Unable to start Gmail authorization.')
-      setGmailBusy(false)
+      setGmailAction(null)
+    }
+  }
+
+  const handleDisconnectGmail = async () => {
+    if (!window.confirm(
+      'Disconnect Gmail from On Track? Saved email analyses in On Track will not be deleted.'
+    )) return
+
+    setGmailAction('disconnect')
+    setGmailError(null)
+    try {
+      await disconnectGmail()
+      setGmailConnected(false)
+    } catch (error) {
+      setGmailError(error instanceof Error ? error.message : 'Unable to disconnect Gmail.')
+    } finally {
+      setGmailAction(null)
     }
   }
 
@@ -404,9 +421,10 @@ function Settings({
       <GmailConnectionCard
         user={user}
         connected={gmailConnected}
-        busy={gmailBusy}
+        busyAction={gmailAction}
         error={gmailError}
         onConnect={handleConnectGmail}
+        onDisconnect={handleDisconnectGmail}
       />
 
       <div className="settings-grid">

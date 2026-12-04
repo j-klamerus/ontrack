@@ -27,6 +27,7 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
   assert.ok(address && typeof address !== 'string')
   const key = await resolveConnectionStoreKey(join(directory, '.ontrack-data', 'connections'), '')
   await new ConnectionTokenStore(join(directory, '.ontrack-data', 'connections'), key).set('gmail', 'user-one', 'test-refresh')
+  await new ConnectionTokenStore(join(directory, '.ontrack-data', 'connections'), key).set('gmail', 'user-two', 'other-refresh')
   await new EmailArchive(join(directory, '.ontrack-data', 'email-archive'), key).merge('user-one', [{
     id: 'message-0', threadId: null, sender: 'sender@example.test', subject: 'private',
     receivedAt: '2026-01-01T00:00:00Z', read: false, body: 'private body',
@@ -89,11 +90,26 @@ test('authenticated archive survives restart and scans up to 100 emails', async 
   const request = (token?: string) => fetch(`http://127.0.0.1:${port}/api/emails/archive`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {}
   })
+  const gmailStatus = (token?: string) => fetch(`http://127.0.0.1:${port}/api/gmail/status`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  })
+  const disconnectGmail = (token?: string) => fetch(`http://127.0.0.1:${port}/api/gmail/connection`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  })
   try {
     await start()
     assert.equal((await request()).status, 401)
     assert.equal((await request('invalid')).status, 401)
+    assert.equal((await disconnectGmail()).status, 401)
     assert.deepEqual(await (await request('user-two')).json(), { emails: [] })
+    assert.deepEqual(await (await gmailStatus('user-one')).json(), { connected: true })
+    assert.deepEqual(await (await gmailStatus('user-two')).json(), { connected: true })
+    assert.deepEqual(await (await disconnectGmail('user-one')).json(), { disconnected: true })
+    assert.deepEqual(await (await gmailStatus('user-one')).json(), { connected: false })
+    assert.deepEqual(await (await gmailStatus('user-two')).json(), { connected: true })
+    await new ConnectionTokenStore(join(directory, '.ontrack-data', 'connections'), key)
+      .set('gmail', 'user-one', 'test-refresh')
     const first = await request('user-one')
     assert.equal(first.headers.get('cache-control'), 'no-store')
     assert.equal(((await first.json()) as { emails: { body: string }[] }).emails[0]?.body, 'private body')

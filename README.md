@@ -159,7 +159,7 @@ This runs ESLint on the frontend code and can help catch common issues while dev
 
 ### Gmail Inbox and Email Rules
 
-After connecting Gmail, On Track returns you to Settings. If Google revokes access, the next scan asks you to reconnect Gmail.
+After connecting Gmail, On Track returns you to Settings. Use **Disconnect Gmail** there to remove On Track's saved Gmail connection; saved email analyses remain available and are not deleted. If Google revokes access, the next scan asks you to reconnect Gmail.
 
 The Inbox loads saved analyzed messages rather than bundled sample emails. Click **Analyze Gmail** to fetch the number of recent messages selected in Premium (10–100; default 20); these are merged into the newest 100 previously analyzed messages. Gemini analyzes batches of at most 10 messages by default. The Inbox automatically applies your saved category, priority, and spam rules after a Gmail fetch and when loading saved Gmail messages. Click **Scan emails** to manually rescan with updated rules through the backend endpoint `POST /api/email-rules/evaluate`. Scans only classify messages; they do not modify or label messages in Gmail.
 
