@@ -58,7 +58,9 @@ function UpcomingPanel({ items, onViewInCalendar, onViewInCommitments }: Upcomin
           ))}
         </div>
       ) : (
-        <p className="dashboard-empty-state">Nothing upcoming right now.</p>
+        <div className="dashboard-suggestion-empty">
+          <p>No events coming up.</p>
+        </div>
       )}
     </section>
   )

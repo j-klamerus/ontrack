@@ -160,12 +160,17 @@ body:has(.inbox-page)::-webkit-scrollbar {
 
 .inbox-toolbar-actions {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 220px;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.inbox-toolbar-actions > .action-button {
+  min-width: 0;
+  white-space: normal;
 }
 
 .scan-emails-button {
