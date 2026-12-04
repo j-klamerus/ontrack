@@ -5,6 +5,7 @@ import type {
   EmailRuleField,
   EmailRuleOperator,
   EmailSpamRule,
+  EmailSpamPriorityThreshold,
   EmailSpamSettings
 } from '../../types/emailRule'
 import { buildRegexFromPhrases } from './regexBuilder'
@@ -35,6 +36,9 @@ const fieldLabels: Record<EmailRuleField, string> = {
 
 type SpamSettingsState = EmailSpamSettings & { error: string }
 
+const isSpamPriorityThreshold = (value: string): value is EmailSpamPriorityThreshold =>
+  ['Never', 'High', 'Medium', 'Low', 'Always'].includes(value)
+
 /** Provides editable spam rules and a saved exact-address blocklist. */
 function EmailSpamSettingsCard() {
   const [state, setState] = useState<SpamSettingsState>(() => {
@@ -44,6 +48,8 @@ function EmailSpamSettingsCard() {
       return {
         rules: [],
         blockedSenders: [],
+        spamPriorityThreshold: 'Medium',
+        showSpam: false,
         error: loadError instanceof Error ? loadError.message : 'Unable to load email spam settings.'
       }
     }
@@ -54,10 +60,16 @@ function EmailSpamSettingsCard() {
   const [regexPhrases, setRegexPhrases] = useState('')
   const [wholeWordRegex, setWholeWordRegex] = useState(true)
   const [senderAddress, setSenderAddress] = useState('')
-  const { rules, blockedSenders, error } = state
+  const { rules, blockedSenders, spamPriorityThreshold, showSpam, error } = state
 
   // Persist the complete configuration before reflecting it in the card.
-  const updateSettings = (nextSettings: EmailSpamSettings): boolean => {
+  const updateSettings = (changes: Partial<EmailSpamSettings>): boolean => {
+    const nextSettings: EmailSpamSettings = {
+      rules: changes.rules ?? rules,
+      blockedSenders: changes.blockedSenders ?? blockedSenders,
+      spamPriorityThreshold: changes.spamPriorityThreshold ?? spamPriorityThreshold,
+      showSpam: changes.showSpam ?? showSpam
+    }
     try {
       saveEmailSpamSettings(nextSettings)
       setState({ ...nextSettings, error: '' })
@@ -139,6 +151,30 @@ function EmailSpamSettingsCard() {
         Scans flag messages that match an enabled rule or blocked sender. Detection does not move messages to Spam automatically.
         Spam rules and sender blocks are saved to your account.
       </p>
+      <div className="spam-priority-policy">
+        <label htmlFor="spam-priority-threshold">
+          If spam is hidden, keep it in the regular list when priority is:
+          <select
+            id="spam-priority-threshold"
+            value={spamPriorityThreshold}
+            onChange={(event) => {
+              const value = event.target.value
+              if (isSpamPriorityThreshold(value)) {
+                updateSettings({ spamPriorityThreshold: value })
+              }
+            }}
+          >
+            <option value="Never">Never (hide all spam)</option>
+            <option value="High">High or higher</option>
+            <option value="Medium">Medium or higher</option>
+            <option value="Low">Low or higher</option>
+            <option value="Always">Always, including unprioritized spam</option>
+          </select>
+        </label>
+        <p className="field-note email-rules-note">
+          The Spam filter ignores this visibility toggle; other Inbox filters still apply.
+        </p>
+      </div>
 
       <form className="email-rule-form" onSubmit={addRule}>
         <label htmlFor="email-spam-rule-field">

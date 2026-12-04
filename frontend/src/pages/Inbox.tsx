@@ -7,7 +7,11 @@ import InboxSplit from './inbox/InboxSplit'
 import { saveEmailReadStates, saveEmailReadState } from '../services/emails'
 import { getEmailRules } from '../services/emailRules'
 import { getEmailPriorityRules } from '../services/emailPriorityRules'
-import { getEmailSpamSettings } from '../services/emailSpamSettings'
+import {
+  getEmailSpamSettings,
+  shouldShowSpamInRegularList,
+  saveEmailSpamVisibility
+} from '../services/emailSpamSettings'
 import { getInboxSortPreference, saveInboxSortPreference } from '../services/inboxPreferences'
 import {
   createInboxScanSignature,
@@ -27,7 +31,12 @@ import {
   getSuggestedReplies
 } from '../services/suggestedReplies'
 import type { EmailPriority, EmailSignal, StudentEmail } from '../types/email'
-import type { EmailPriorityRule, EmailRule, EmailSpamRule } from '../types/emailRule'
+import type {
+  EmailPriorityRule,
+  EmailRule,
+  EmailSpamPriorityThreshold,
+  EmailSpamRule
+} from '../types/emailRule'
 import {
   signalOptions,
   type EmailSort,
@@ -61,6 +70,9 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
   const [priorityRules, setPriorityRules] = useState<EmailPriorityRule[]>([])
   const [spamRules, setSpamRules] = useState<EmailSpamRule[]>([])
   const [blockedSenders, setBlockedSenders] = useState<string[]>([])
+  const [spamPriorityThreshold, setSpamPriorityThreshold] =
+    useState<EmailSpamPriorityThreshold>('Medium')
+  const [showSpam, setShowSpam] = useState(false)
   const [ruleEvaluations, setRuleEvaluations] = useState<EmailRuleEvaluation[] | null>(null)
   const [classificationCleared, setClassificationCleared] = useState(false)
   const [scanSignature, setScanSignature] = useState<string | null>(null)
@@ -169,6 +181,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         setPriorityRules(loadedPriorityRules)
         setSpamRules(loadedSpamSettings.rules)
         setBlockedSenders(loadedSpamSettings.blockedSenders)
+        setSpamPriorityThreshold(loadedSpamSettings.spamPriorityThreshold)
+        setShowSpam(loadedSpamSettings.showSpam)
         setSortBy(loadedSort)
         setRuleEvaluations(savedAnalyses.length > 0
           ? loadedGmailEvaluations
@@ -274,6 +288,17 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
     }
   }
 
+  const toggleSpamVisibility = () => {
+    const nextShowSpam = !showSpam
+    try {
+      saveEmailSpamVisibility(nextShowSpam)
+      setShowSpam(nextShowSpam)
+      setViewPersistenceError(null)
+    } catch (error) {
+      setViewPersistenceError(error instanceof Error ? error.message : 'Unable to save spam visibility settings.')
+    }
+  }
+
   const clearCategoriesAndPriorities = () => {
     setClassificationCleared(true)
     updateInboxView({ priorityFilter: 'All', signalFilter: 'All' })
@@ -347,7 +372,21 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
         return false
       }
 
-      if (activeFilter === 'Spam' && !email.spam && !email.spamDetected) {
+      const isSpam = email.spam || email.spamDetected
+      if (activeFilter === 'Spam' && !isSpam) {
+        return false
+      }
+
+      if (
+        activeFilter !== 'Spam' &&
+        isSpam &&
+        !shouldShowSpamInRegularList(
+          isSpam,
+          email.priority,
+          showSpam,
+          spamPriorityThreshold
+        )
+      ) {
         return false
       }
 
@@ -394,7 +433,22 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
       return searchableText.includes(query) ||
         (labelsByEmailId.get(email.id) ?? []).some((label) => label.toLowerCase().includes(query))
     })
-  }, [activeFilter, classifiedEmails, labelsByEmailId, priorityFilter, searchTerm, signalFilter, suggestedReplies])
+  }, [
+    activeFilter,
+    classifiedEmails,
+    labelsByEmailId,
+    priorityFilter,
+    searchTerm,
+    signalFilter,
+    suggestedReplies,
+    showSpam,
+    spamPriorityThreshold
+  ])
+
+  const spamCount = useMemo(
+    () => classifiedEmails.filter((email) => email.spam || email.spamDetected).length,
+    [classifiedEmails]
+  )
 
   const sortedFilteredEmails = useMemo(() => {
     const scanOrder = new Map(
@@ -786,6 +840,8 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           persistenceError={[viewPersistenceError, scanPersistenceError].filter(Boolean).join(' ') || null}
           hasActiveSearchFilters={hasActiveSearchFilters}
           isLiveGmail={gmailAnalyses !== null}
+          showSpam={showSpam}
+          spamCount={spamCount}
           onSelectEmail={(id) => updateInboxView({ selectedId: id })}
           onSearchChange={(nextSearchTerm) => updateInboxView({ searchTerm: nextSearchTerm })}
           onFilterChange={(nextFilter) => updateInboxView({ activeFilter: nextFilter })}
@@ -796,6 +852,7 @@ function Inbox({ onUnreadCountChange, onGmailScanComplete }: InboxProps) {
           onClearFilters={clearSearchFilters}
           onMarkAllRead={markAllRead}
           onScanEmails={scanEmails}
+          onToggleSpamVisibility={toggleSpamVisibility}
         />}
         detail={<MessageDetailPanel
           email={selectedEmail}

@@ -32,7 +32,11 @@ export type EmailSpamRule = {
   pattern: string
 }
 
+export type EmailSpamPriorityThreshold = 'Never' | 'High' | 'Medium' | 'Low' | 'Always'
+
 export type EmailSpamSettings = {
   rules: EmailSpamRule[]
   blockedSenders: string[]
+  spamPriorityThreshold: EmailSpamPriorityThreshold
+  showSpam: boolean
 }

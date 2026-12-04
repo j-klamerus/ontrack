@@ -66,6 +66,8 @@ test('settings shows the current account profile with Gmail and keeps premium co
     const premiumHtml = renderToStaticMarkup(createElement(PremiumFeatures))
     assert.match(premiumHtml, /Spam &amp; phishing protection/)
     assert.match(premiumHtml, /Spam &amp; Phishing Detection/)
+    assert.match(premiumHtml, /<option value="Medium" selected="">Medium or higher/)
+    assert.match(premiumHtml, /The Spam filter ignores this visibility toggle/)
     assert.match(premiumHtml, /fake invoice/)
     assert.match(premiumHtml, /phisher@example\.com/)
     assert.match(premiumHtml, /Custom email rules/)

@@ -353,6 +353,8 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
       persistenceError: null,
       hasActiveSearchFilters: false,
       isLiveGmail: true,
+      showSpam: true,
+      spamCount: 1,
       onSelectEmail: noOp,
       onSearchChange: noOp,
       onFilterChange: noOp,
@@ -362,7 +364,8 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
       onClearCategoriesAndPriorities: noOp,
       onClearFilters: noOp,
       onMarkAllRead: noOp,
-      onScanEmails: noOp
+      onScanEmails: noOp,
+      onToggleSpamVisibility: noOp
     }
     const buttonFor = (html) => {
       const match = html.match(/<button[^>]*class="action-button mark-all-read-button"[^>]*>[\s\S]*?<\/button>/)
@@ -375,6 +378,13 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
     assert.match(unreadHtml, /aria-expanded="false"/)
     assert.match(unreadHtml, /aria-controls="inbox-filter-options"/)
     assert.match(unreadHtml, /Show options/)
+    assert.match(unreadHtml, /aria-pressed="false"[^>]*>[\s\S]*?Hide spam \(1\)/)
+
+    const hiddenSpamHtml = renderToStaticMarkup(createElement(EmailListPanel, {
+      ...props,
+      showSpam: false
+    }))
+    assert.match(hiddenSpamHtml, /aria-pressed="true"[^>]*>[\s\S]*?Show spam \(1\)/)
 
     const analyzingHtml = renderToStaticMarkup(createElement(EmailListPanel, {
       ...props,
@@ -389,5 +399,45 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
     assert.match(buttonFor(readHtml), /\sdisabled/)
   } finally {
     await server.close()
+  }
+})
+
+test('migrates spam visibility settings and applies the configured priority threshold', async () => {
+  const previousStorage = globalThis.localStorage
+  const values = new Map([[
+    'ontrack-email-spam-settings',
+    JSON.stringify({ rules: [], blockedSenders: [] })
+  ]])
+  globalThis.localStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: (key) => values.delete(key)
+  }
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { getEmailSpamSettings, saveEmailSpamVisibility, shouldShowSpamInRegularList } =
+      await server.ssrLoadModule('/src/services/emailSpamSettings.ts')
+    assert.deepEqual(getEmailSpamSettings(), {
+      rules: [],
+      blockedSenders: [],
+      spamPriorityThreshold: 'Medium',
+      showSpam: false
+    })
+
+    assert.equal(shouldShowSpamInRegularList(true, 'High', false, 'Medium'), true)
+    assert.equal(shouldShowSpamInRegularList(true, 'Medium', false, 'Medium'), true)
+    assert.equal(shouldShowSpamInRegularList(true, 'Low', false, 'Medium'), false)
+    assert.equal(shouldShowSpamInRegularList(true, null, false, 'Medium'), false)
+    assert.equal(shouldShowSpamInRegularList(false, null, false, 'Medium'), true)
+    assert.equal(shouldShowSpamInRegularList(true, null, true, 'Medium'), true)
+    assert.equal(shouldShowSpamInRegularList(true, null, false, 'Always'), true)
+
+    saveEmailSpamVisibility(false)
+    assert.equal(JSON.parse(values.get('ontrack-email-spam-settings')).showSpam, false)
+    assert.equal(JSON.parse(values.get('ontrack-email-spam-settings')).spamPriorityThreshold, 'Medium')
+  } finally {
+    await server.close()
+    if (previousStorage === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previousStorage
   }
 })

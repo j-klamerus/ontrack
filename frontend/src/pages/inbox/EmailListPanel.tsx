@@ -1,5 +1,5 @@
 // Inbox list UI for scanning, filtering, grouping, and selecting messages.
-import { CheckCheck, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { CheckCheck, ChevronDown, ChevronUp, Eye, EyeOff, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { EmailSignal, StudentEmail } from '../../types/email'
 import ResizeHandle from '../../components/ResizeHandle'
@@ -39,6 +39,8 @@ type EmailListPanelProps = {
   persistenceError: string | null
   hasActiveSearchFilters: boolean
   isLiveGmail: boolean
+  showSpam: boolean
+  spamCount: number
   onSelectEmail: (id: number) => void
   onSearchChange: (value: string) => void
   onFilterChange: (value: EmailFilter) => void
@@ -49,6 +51,7 @@ type EmailListPanelProps = {
   onClearFilters: () => void
   onMarkAllRead: () => void
   onScanEmails: () => void
+  onToggleSpamVisibility: () => void
 }
 
 /** Renders scan controls and the grouped email list from Inbox's current results. */
@@ -73,6 +76,8 @@ function EmailListPanel({
   persistenceError,
   hasActiveSearchFilters,
   isLiveGmail,
+  showSpam,
+  spamCount,
   onSelectEmail,
   onSearchChange,
   onFilterChange,
@@ -82,7 +87,8 @@ function EmailListPanel({
   onClearCategoriesAndPriorities,
   onClearFilters,
   onMarkAllRead,
-  onScanEmails
+  onScanEmails,
+  onToggleSpamVisibility
 }: EmailListPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -141,6 +147,17 @@ function EmailListPanel({
             </button>
           </div>
           <div className="inbox-toolbar-actions">
+            <button
+              type="button"
+              className="action-button spam-visibility-button"
+              aria-pressed={!showSpam}
+              onClick={onToggleSpamVisibility}
+            >
+              {showSpam
+                ? <EyeOff size={15} aria-hidden="true" />
+                : <Eye size={15} aria-hidden="true" />}
+              {showSpam ? `Hide spam (${spamCount})` : `Show spam (${spamCount})`}
+            </button>
             <button
               type="button"
               className="action-button scan-emails-button"

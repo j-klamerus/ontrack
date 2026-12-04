@@ -1,9 +1,20 @@
 // Browser persistence and validation for spam rules and exact blocked sender addresses.
-import type { EmailSpamRule, EmailSpamSettings } from '../types/emailRule'
+import type { EmailPriority } from '../types/email'
+import type { EmailSpamPriorityThreshold, EmailSpamRule, EmailSpamSettings } from '../types/emailRule'
 import { getUserDataItem, setUserDataItem } from './userData'
 
 const STORAGE_KEY = 'ontrack-email-spam-settings'
-const emptySettings: EmailSpamSettings = { rules: [], blockedSenders: [] }
+const emptySettings: EmailSpamSettings = {
+  rules: [],
+  blockedSenders: [],
+  spamPriorityThreshold: 'Medium',
+  showSpam: false
+}
+const priorityOrder: Record<Exclude<EmailSpamPriorityThreshold, 'Never' | 'Always'>, number> = {
+  High: 0,
+  Medium: 1,
+  Low: 2
+}
 
 type JsonRecord = Record<string, unknown>
 
@@ -32,6 +43,8 @@ function validateSettings(settings: unknown): asserts settings is EmailSpamSetti
     !isRecord(settings) ||
     !Array.isArray(settings.rules) ||
     !Array.isArray(settings.blockedSenders) ||
+    !['Never', 'High', 'Medium', 'Low', 'Always'].includes(String(settings.spamPriorityThreshold)) ||
+    typeof settings.showSpam !== 'boolean' ||
     settings.rules.length > 50 ||
     settings.blockedSenders.length > 200
   ) {
@@ -79,12 +92,45 @@ export function getEmailSpamSettings(): EmailSpamSettings {
     throw new Error('Saved email spam settings could not be read.')
   }
 
-  validateSettings(parsedSettings)
-  return parsedSettings
+  const normalizedSettings = isRecord(parsedSettings)
+    ? {
+        ...parsedSettings,
+        spamPriorityThreshold: parsedSettings.spamPriorityThreshold === undefined
+          ? 'Medium'
+          : parsedSettings.spamPriorityThreshold,
+        showSpam: parsedSettings.showSpam === undefined ? false : parsedSettings.showSpam
+      }
+    : parsedSettings
+  validateSettings(normalizedSettings)
+  return normalizedSettings
 }
 
 /** Validates the complete spam configuration before storing it in this browser. */
 export function saveEmailSpamSettings(settings: EmailSpamSettings): void {
   validateSettings(settings)
   setUserDataItem(STORAGE_KEY, JSON.stringify(settings))
+}
+
+/** Save the Inbox visibility toggle without replacing the rest of the spam configuration. */
+export function saveEmailSpamVisibility(showSpam: boolean): void {
+  saveEmailSpamSettings({ ...getEmailSpamSettings(), showSpam })
+}
+
+/** Whether a priority meets the configured exception for spam hidden from the regular list. */
+export function meetsSpamPriorityThreshold(
+  priority: EmailPriority | null,
+  threshold: EmailSpamPriorityThreshold
+): boolean {
+  if (threshold === 'Never') return false
+  if (threshold === 'Always') return true
+  return priority !== null && priorityOrder[priority] <= priorityOrder[threshold]
+}
+
+export function shouldShowSpamInRegularList(
+  isSpam: boolean,
+  priority: EmailPriority | null,
+  showSpam: boolean,
+  threshold: EmailSpamPriorityThreshold
+): boolean {
+  return !isSpam || showSpam || meetsSpamPriorityThreshold(priority, threshold)
 }
