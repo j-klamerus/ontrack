@@ -94,12 +94,7 @@ function MessageDetailPanel({
             </div>
           )}
 
-          <div className="message-body">
-            {email.body.split('\n').map((line, index) => (
-              <p key={`${email.id}-${index}`}>{line || ' '}</p>
-            ))}
-          </div>
-          {email.source === 'gmail' && email.gmailAnalysis ? (
+          {email.source === 'gmail' && email.gmailAnalysis && (
             <div className="ai-card">
               <div className="ai-header">
                 <span className="section-label">Gemini analysis</span>
@@ -120,7 +115,14 @@ function MessageDetailPanel({
                 </div>
               )}
             </div>
-          ) : email.important ? (
+          )}
+
+          <div className="message-body">
+            {email.body.split('\n').map((line, index) => (
+              <p key={`${email.id}-${index}`}>{line || ' '}</p>
+            ))}
+          </div>
+          {email.source !== 'gmail' && email.important ? (
             <div className="ai-card">
               <div className="ai-header">
                 <span className="section-label">AI summary</span>

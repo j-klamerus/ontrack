@@ -441,3 +441,57 @@ test('migrates spam visibility settings and applies the configured priority thre
     else globalThis.localStorage = previousStorage
   }
 })
+
+test('shows Gmail analysis before the message body and below spam warnings', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { default: MessageDetailPanel } =
+      await server.ssrLoadModule('/src/pages/inbox/MessageDetailPanel.tsx')
+    const noOp = () => {}
+    const renderEmail = (warning, spamDetected = false) => renderToStaticMarkup(
+      createElement(MessageDetailPanel, {
+        email: {
+          id: 1,
+          sender: 'Instructor',
+          email: 'instructor@example.edu',
+          subject: 'Assignment',
+          preview: 'Finish the worksheet.',
+          body: 'Finish the worksheet.',
+          date: '2026-12-01',
+          priority: 'High',
+          important: true,
+          read: true,
+          spam: false,
+          spamDetected,
+          signals: ['Assignment'],
+          summary: 'Complete and submit the worksheet.',
+          warning,
+          source: 'gmail',
+          gmailAnalysis: { spamLikelihood: 0.9, commitments: [] }
+        },
+        isScanned: true,
+        suggestedReply: null,
+        replyError: null,
+        onToggleRead: noOp,
+        onToggleImportant: noOp,
+        onToggleSpam: noOp,
+        onGenerateReply: noOp,
+        onResolveReply: noOp,
+        onSaveReply: noOp
+      })
+    )
+
+    const warnedHtml = renderEmail('This message may be phishing.', true)
+    const warningPosition = warnedHtml.indexOf('Scam warning:')
+    const spamPosition = warnedHtml.indexOf('Spam detection')
+    const analysisPosition = warnedHtml.indexOf('Gemini analysis')
+    const bodyPosition = warnedHtml.indexOf('class="message-body"')
+    assert.ok(warningPosition >= 0 && warningPosition < spamPosition)
+    assert.ok(spamPosition < analysisPosition && analysisPosition < bodyPosition)
+
+    const normalHtml = renderEmail(undefined)
+    assert.ok(normalHtml.indexOf('Gemini analysis') < normalHtml.indexOf('class="message-body"'))
+  } finally {
+    await server.close()
+  }
+})

@@ -1,13 +1,32 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { gmail_v1 } from 'googleapis'
-import { fetchEmailsById, isGmailRateLimitError } from '../src/services/gmail.js'
+import { fetchEmailsById, isGmailRateLimitError, listRecentEmailIds } from '../src/services/gmail.js'
 
 const message = (id: string) => ({
   data: {
     id,
     payload: { headers: [{ name: 'Subject', value: id }], mimeType: 'text/plain', body: { data: Buffer.from('Body').toString('base64url') } },
   },
+})
+
+test('lists only messages labeled as inbox', async () => {
+  let request: { userId: string; maxResults: number; q?: string } | undefined
+  const gmail = {
+    users: {
+      messages: {
+        list: async (params: { userId: string; maxResults: number; q?: string }) => {
+          request = params
+          return { data: { messages: [{ id: 'inbox-message' }] } }
+        },
+      },
+    },
+  } as unknown as gmail_v1.Gmail
+
+  const ids = await listRecentEmailIds(gmail, 50)
+
+  assert.deepEqual(ids, ['inbox-message'])
+  assert.deepEqual(request, { userId: 'me', maxResults: 50, q: 'in:inbox' })
 })
 
 test('downloads messages with bounded concurrency, keeps order, and retries a rate-limited fetch', async () => {

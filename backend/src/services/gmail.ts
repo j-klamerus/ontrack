@@ -82,7 +82,7 @@ function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
 
 /** List the newest message IDs without downloading any message content. */
 export async function listRecentEmailIds(gmail: gmail_v1.Gmail, maxResults: number): Promise<string[]> {
-  const listed = await gmail.users.messages.list({ userId: 'me', maxResults, q: 'in:anywhere -in:trash' })
+  const listed = await gmail.users.messages.list({ userId: 'me', maxResults, q: 'in:inbox' })
   return (listed.data.messages ?? []).flatMap((message) => message.id ? [message.id] : [])
 }
 

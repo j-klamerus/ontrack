@@ -13,7 +13,7 @@ function SummaryCards({ summary }: SummaryCardsProps) {
         <span className="summary-number">
           {summary.totalEmails === null ? '--' : summary.totalEmails.toLocaleString()}
         </span>
-        <span className="summary-label">Scanned Emails</span>
+        <span className="summary-label">Emails Currently Scanned</span>
       </div>
 
       <div className="summary-card high-priority">
