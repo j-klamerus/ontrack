@@ -41,10 +41,10 @@ function InboxSplit({ list, detail }: InboxSplitProps) {
         className="inbox-resize-handle"
         label="Resize inbox list"
         controls="inbox-message-list"
-        width={displayedWidth}
-        minWidth={minimumListWidth}
-        maxWidth={maximumListWidth}
-        onWidthChange={setListWidth}
+        size={displayedWidth}
+        minSize={minimumListWidth}
+        maxSize={maximumListWidth}
+        onSizeChange={setListWidth}
       />
       {detail}
     </div>

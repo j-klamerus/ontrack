@@ -1,6 +1,8 @@
 // Inbox list UI for scanning, filtering, grouping, and selecting messages.
-import { CheckCheck, Search, X } from 'lucide-react'
+import { CheckCheck, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { EmailSignal, StudentEmail } from '../../types/email'
+import ResizeHandle from '../../components/ResizeHandle'
 import {
   filterOptions,
   formatDate,
@@ -10,6 +12,11 @@ import {
   type EmailSort,
   type PriorityFilter
 } from './types'
+
+const minimumToolbarHeight = 64
+const minimumEmailListHeight = 100
+const resizeHandleHeight = 24
+const panelVerticalPadding = 32
 
 type EmailListPanelProps = {
   emails: StudentEmail[]
@@ -77,13 +84,61 @@ function EmailListPanel({
   onMarkAllRead,
   onScanEmails
 }: EmailListPanelProps) {
+  const panelRef = useRef<HTMLElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const toolbarHasBeenResized = useRef(false)
+  const [panelHeight, setPanelHeight] = useState(0)
+  const [naturalToolbarHeight, setNaturalToolbarHeight] = useState(0)
+  const [resizedToolbarHeight, setResizedToolbarHeight] = useState<number | null>(null)
+  const [areOptionsExpanded, setAreOptionsExpanded] = useState(false)
+  const toolbarHeight = resizedToolbarHeight ?? naturalToolbarHeight
+  const maximumToolbarHeight = Math.max(
+    minimumToolbarHeight,
+    panelHeight - panelVerticalPadding - resizeHandleHeight - minimumEmailListHeight,
+    toolbarHeight
+  )
+
+  useEffect(() => {
+    const panel = panelRef.current
+    const toolbar = toolbarRef.current
+    if (!panel || !toolbar) return
+
+    const updateMeasurements = () => {
+      setPanelHeight(panel.clientHeight)
+      if (!toolbarHasBeenResized.current) {
+        setNaturalToolbarHeight(toolbar.getBoundingClientRect().height)
+      }
+    }
+    const observer = new ResizeObserver(updateMeasurements)
+    observer.observe(panel)
+    observer.observe(toolbar)
+    updateMeasurements()
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <aside className="email-list-panel" id="inbox-message-list">
-      <div className="inbox-toolbar">
+    <aside className="email-list-panel" id="inbox-message-list" ref={panelRef}>
+      <div
+        className={`inbox-toolbar${resizedToolbarHeight === null ? '' : ' inbox-toolbar-resized'}`}
+        ref={toolbarRef}
+        style={resizedToolbarHeight === null ? undefined : { height: `${resizedToolbarHeight}px` }}
+      >
         <div className="inbox-toolbar-heading">
-          <div>
+          <div className="inbox-toolbar-title">
             <h2>Inbox</h2>
             <span>{filteredEmails.length} {filteredEmails.length === 1 ? 'message' : 'messages'}</span>
+            <button
+              type="button"
+              className="action-button inbox-options-toggle"
+              aria-expanded={areOptionsExpanded}
+              aria-controls="inbox-filter-options"
+              onClick={() => setAreOptionsExpanded((expanded) => !expanded)}
+            >
+              {areOptionsExpanded
+                ? <ChevronUp size={14} aria-hidden="true" />
+                : <ChevronDown size={14} aria-hidden="true" />}
+              {areOptionsExpanded ? 'Hide options' : 'Show options'}
+            </button>
           </div>
           <div className="inbox-toolbar-actions">
             <button
@@ -120,95 +175,117 @@ function EmailListPanel({
         {scanError && <p className="inbox-scan-error" role="alert">{scanError}</p>}
         {sortError && <p className="inbox-scan-error" role="alert">{sortError}</p>}
         {persistenceError && <p className="inbox-scan-error" role="alert">{persistenceError}</p>}
-        {classificationCleared && (
-          <p className="inbox-scan-note">Categories and priorities were cleared. Spam detections remain visible.</p>
-        )}
-        {emails.length > 0 && !hasScanResults && !scanError && (
-          <p className="inbox-scan-note">Categories, tags, priorities, and spam matches are added when you scan emails.</p>
-        )}
-        {isLiveGmail && emails.length > 0 && (
-          <p className="inbox-scan-note">Read status changes are temporary in On Track and do not update Gmail.</p>
-        )}
-
-        <label className="inbox-search-field" htmlFor="inbox-search">
-          <Search size={17} aria-hidden="true" />
-          <input
-            id="inbox-search"
-            type="text"
-            placeholder="Search emails..."
-            aria-label="Search emails"
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-          {searchTerm && (
-            <button type="button" aria-label="Clear search" onClick={() => onSearchChange('')}>
-              <X size={15} />
-            </button>
+        <div
+          id="inbox-filter-options"
+          className="inbox-filter-options"
+          hidden={!areOptionsExpanded}
+        >
+          {classificationCleared && (
+            <p className="inbox-scan-note">Categories and priorities were cleared. Spam detections remain visible.</p>
           )}
-        </label>
-
-        <div className="filter-row" aria-label="Inbox filters">
-          {filterOptions.map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              className={`filter-button ${activeFilter === filter ? 'active' : ''}`}
-              onClick={() => onFilterChange(filter)}
-            >
-              {filter}
-            </button>
-          ))}
-        </div>
-        <div className="search-facets" aria-label="Filter inbox">
-          <label className="inbox-facet">
-            <span>Priority</span>
-            <select
-              aria-label="Filter by priority"
-              value={priorityFilter}
-              onChange={(event) => onPriorityChange(event.target.value as PriorityFilter)}
-              disabled={!isScanned}
-            >
-              <option value="All">{isScanned ? 'All priorities' : 'Scan emails to filter priorities'}</option>
-              {priorityOptions.map((priority) => (
-                <option key={priority} value={priority}>{priority}</option>
-              ))}
-              <option value="None">No priority</option>
-            </select>
-          </label>
-          <label className="inbox-facet">
-            <span>Category</span>
-            <select
-              aria-label="Filter by category"
-              value={signalFilter}
-              onChange={(event) => onSignalChange(event.target.value as EmailSignal | 'All')}
-              disabled={!isScanned}
-            >
-              <option value="All">{isScanned ? 'All categories' : 'Scan emails to filter categories'}</option>
-              {signalOptions.map((signal) => (
-                <option key={signal} value={signal}>{signal}</option>
-              ))}
-            </select>
-          </label>
-          {hasActiveSearchFilters && (
-            <button type="button" className="clear-search-button" onClick={onClearFilters}>
-              <X size={14} />
-              Clear
-            </button>
+          {emails.length > 0 && !hasScanResults && !scanError && (
+            <p className="inbox-scan-note">Categories, tags, priorities, and spam matches are added when you scan emails.</p>
           )}
-          <label className="inbox-facet inbox-sort-facet">
-            <span>Sort order</span>
-            <select
-              aria-label="Sort inbox emails"
-              value={sortBy}
-              onChange={(event) => onSortChange(event.target.value as EmailSort)}
-            >
-              <option value="priority">Sort by priority</option>
-              <option value="category">Sort by category</option>
-              <option value="date">Sort by date</option>
-            </select>
+          {isLiveGmail && emails.length > 0 && (
+            <p className="inbox-scan-note">Read status changes are temporary in On Track and do not update Gmail.</p>
+          )}
+
+          <label className="inbox-search-field" htmlFor="inbox-search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              id="inbox-search"
+              type="text"
+              placeholder="Search emails..."
+              aria-label="Search emails"
+              value={searchTerm}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+            {searchTerm && (
+              <button type="button" aria-label="Clear search" onClick={() => onSearchChange('')}>
+                <X size={15} />
+              </button>
+            )}
           </label>
+
+          <div className="filter-row" aria-label="Inbox filters">
+            {filterOptions.map((filter) => (
+              <button
+                key={filter}
+                type="button"
+                className={`filter-button ${activeFilter === filter ? 'active' : ''}`}
+                onClick={() => onFilterChange(filter)}
+              >
+                {filter}
+              </button>
+            ))}
+          </div>
+          <div className="search-facets" aria-label="Filter inbox">
+            <label className="inbox-facet">
+              <span>Priority</span>
+              <select
+                aria-label="Filter by priority"
+                value={priorityFilter}
+                onChange={(event) => onPriorityChange(event.target.value as PriorityFilter)}
+                disabled={!isScanned}
+              >
+                <option value="All">{isScanned ? 'All priorities' : 'Scan emails to filter priorities'}</option>
+                {priorityOptions.map((priority) => (
+                  <option key={priority} value={priority}>{priority}</option>
+                ))}
+                <option value="None">No priority</option>
+              </select>
+            </label>
+            <label className="inbox-facet">
+              <span>Category</span>
+              <select
+                aria-label="Filter by category"
+                value={signalFilter}
+                onChange={(event) => onSignalChange(event.target.value as EmailSignal | 'All')}
+                disabled={!isScanned}
+              >
+                <option value="All">{isScanned ? 'All categories' : 'Scan emails to filter categories'}</option>
+                {signalOptions.map((signal) => (
+                  <option key={signal} value={signal}>{signal}</option>
+                ))}
+              </select>
+            </label>
+            {hasActiveSearchFilters && (
+              <button type="button" className="clear-search-button" onClick={onClearFilters}>
+                <X size={14} />
+                Clear
+              </button>
+            )}
+            <label className="inbox-facet inbox-sort-facet">
+              <span>Sort order</span>
+              <select
+                aria-label="Sort inbox emails"
+                value={sortBy}
+                onChange={(event) => onSortChange(event.target.value as EmailSort)}
+              >
+                <option value="priority">Sort by priority</option>
+                <option value="category">Sort by category</option>
+                <option value="date">Sort by date</option>
+              </select>
+            </label>
+          </div>
         </div>
       </div>
+
+      {toolbarHeight > 0 && panelHeight > 0 && (
+        <ResizeHandle
+          className="inbox-horizontal-resize-handle"
+          label="Resize Inbox controls and email list"
+          controls="inbox-filter-options"
+          orientation="horizontal"
+          size={toolbarHeight}
+          minSize={Math.min(minimumToolbarHeight, toolbarHeight)}
+          maxSize={maximumToolbarHeight}
+          onSizeChange={(height) => {
+            toolbarHasBeenResized.current = true
+            setResizedToolbarHeight(height)
+          }}
+        />
+      )}
 
       <div className="email-list">
         {/* After scanning, groups and labels come from backend rule results. */}

@@ -25,6 +25,31 @@ test('inbox divider exposes keyboard-accessible separator semantics for the mess
   }
 })
 
+test('horizontal resize handle exposes height-based separator semantics', async () => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  try {
+    const { default: ResizeHandle } = await server.ssrLoadModule('/src/components/ResizeHandle.tsx')
+    const html = renderToStaticMarkup(createElement(ResizeHandle, {
+      className: 'inbox-horizontal-resize-handle',
+      label: 'Resize Inbox controls and email list',
+      controls: 'inbox-filter-options',
+      orientation: 'horizontal',
+      size: 160,
+      minSize: 64,
+      maxSize: 400,
+      onSizeChange() {}
+    }))
+    assert.match(html, /role="separator"/)
+    assert.match(html, /aria-orientation="horizontal"/)
+    assert.match(html, /aria-valuemin="64"/)
+    assert.match(html, /aria-valuemax="400"/)
+    assert.match(html, /aria-valuenow="160"/)
+    assert.match(html, /aria-valuetext="160 pixels high"/)
+  } finally {
+    await server.close()
+  }
+})
+
 test('loads the authenticated email archive and surfaces storage errors', async () => {
   process.env.VITE_SUPABASE_URL = 'https://test.invalid'
   process.env.VITE_SUPABASE_ANON_KEY = 'test-key'
@@ -289,6 +314,9 @@ test('shows mark-all-read for live Gmail and disables it when nothing is unread'
     const unreadHtml = renderToStaticMarkup(createElement(EmailListPanel, props))
     assert.doesNotMatch(buttonFor(unreadHtml), /\sdisabled/)
     assert.match(unreadHtml, /Read status changes are temporary in On Track and do not update Gmail/)
+    assert.match(unreadHtml, /aria-expanded="false"/)
+    assert.match(unreadHtml, /aria-controls="inbox-filter-options"/)
+    assert.match(unreadHtml, /Show options/)
 
     const analyzingHtml = renderToStaticMarkup(createElement(EmailListPanel, {
       ...props,

@@ -4,18 +4,28 @@ type ResizeHandleProps = {
   className: string
   label: string
   controls: string
-  width: number
-  minWidth: number
-  maxWidth: number
-  onWidthChange: (width: number) => void
+  orientation?: 'vertical' | 'horizontal'
+  size: number
+  minSize: number
+  maxSize: number
+  onSizeChange: (size: number) => void
 }
 
-function ResizeHandle({ className, label, controls, width, minWidth, maxWidth, onWidthChange }: ResizeHandleProps) {
-  const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
+function ResizeHandle({
+  className,
+  label,
+  controls,
+  orientation = 'vertical',
+  size,
+  minSize,
+  maxSize,
+  onSizeChange
+}: ResizeHandleProps) {
+  const dragRef = useRef<{ pointerId: number; startPosition: number; startSize: number } | null>(null)
   const [dragging, setDragging] = useState(false)
 
-  const changeWidth = (nextWidth: number) => {
-    onWidthChange(Math.round(Math.max(minWidth, Math.min(nextWidth, maxWidth))))
+  const changeSize = (nextSize: number) => {
+    onSizeChange(Math.round(Math.max(minSize, Math.min(nextSize, maxSize))))
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -23,14 +33,19 @@ function ResizeHandle({ className, label, controls, width, minWidth, maxWidth, o
     event.preventDefault()
     event.currentTarget.focus()
     event.currentTarget.setPointerCapture(event.pointerId)
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width }
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startPosition: orientation === 'vertical' ? event.clientX : event.clientY,
+      startSize: size
+    }
     setDragging(true)
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
     if (drag?.pointerId === event.pointerId) {
-      changeWidth(drag.startWidth + event.clientX - drag.startX)
+      const position = orientation === 'vertical' ? event.clientX : event.clientY
+      changeSize(drag.startSize + position - drag.startPosition)
     }
   }
 
@@ -41,16 +56,26 @@ function ResizeHandle({ className, label, controls, width, minWidth, maxWidth, o
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    let nextWidth: number
-    switch (event.key) {
-      case 'ArrowLeft': nextWidth = width - 20; break
-      case 'ArrowRight': nextWidth = width + 20; break
-      case 'Home': nextWidth = minWidth; break
-      case 'End': nextWidth = maxWidth; break
-      default: return
+    let nextSize: number
+    if (orientation === 'vertical') {
+      switch (event.key) {
+        case 'ArrowLeft': nextSize = size - 20; break
+        case 'ArrowRight': nextSize = size + 20; break
+        case 'Home': nextSize = minSize; break
+        case 'End': nextSize = maxSize; break
+        default: return
+      }
+    } else {
+      switch (event.key) {
+        case 'ArrowUp': nextSize = size - 20; break
+        case 'ArrowDown': nextSize = size + 20; break
+        case 'Home': nextSize = minSize; break
+        case 'End': nextSize = maxSize; break
+        default: return
+      }
     }
     event.preventDefault()
-    changeWidth(nextWidth)
+    changeSize(nextSize)
   }
 
   return (
@@ -59,12 +84,12 @@ function ResizeHandle({ className, label, controls, width, minWidth, maxWidth, o
       role="separator"
       tabIndex={0}
       aria-label={label}
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       aria-controls={controls}
-      aria-valuemin={minWidth}
-      aria-valuemax={maxWidth}
-      aria-valuenow={Math.round(width)}
-      aria-valuetext={`${Math.round(width)} pixels wide`}
+      aria-valuemin={minSize}
+      aria-valuemax={maxSize}
+      aria-valuenow={Math.round(size)}
+      aria-valuetext={`${Math.round(size)} pixels ${orientation === 'vertical' ? 'wide' : 'high'}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}

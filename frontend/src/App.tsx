@@ -379,10 +379,10 @@ function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps)
           className="sidebar-resize-handle"
           label="Resize sidebar"
           controls="app-sidebar"
-          width={displayedSidebarWidth}
-          minWidth={220}
-          maxWidth={maxSidebarWidth}
-          onWidthChange={setSidebarWidth}
+          size={displayedSidebarWidth}
+          minSize={220}
+          maxSize={maxSidebarWidth}
+          onSizeChange={setSidebarWidth}
         />
       </aside>
 
