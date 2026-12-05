@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
 /** Calendar navigation, view selection, refresh, and Google sync controls. */
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getMonthName } from './formatters'
 import type { CalendarViewMode } from './types'
@@ -65,6 +65,7 @@ function CalendarToolbar({
     }
   }, [isMonthPickerOpen])
 
+  /** Re-anchor the month picker to the displayed year before toggling it. */
   const openMonthPicker = () => {
     setSelectedYear(currentMonth.getFullYear())
     setIsMonthPickerOpen((isOpen) => !isOpen)

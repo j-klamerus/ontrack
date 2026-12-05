@@ -1,3 +1,7 @@
+/**
+ * Fetches recent Gmail messages, extracts bounded text/plain content, and retries
+ * rate-limited message reads while preserving the requested ID order.
+ */
 import type { gmail_v1 } from 'googleapis'
 
 /** The compact Gmail shape passed to Gemini; it deliberately excludes Gmail's raw API object. */
@@ -39,6 +43,7 @@ function findBody(part: gmail_v1.Schema$MessagePart | undefined): { plain: strin
   )
 }
 
+/** Remove script/style markup, tags, and common entities from the HTML fallback body. */
 function stripHtml(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -71,6 +76,7 @@ export function isGmailRateLimitError(error: unknown): boolean {
     (typeof candidate.message === 'string' && /quota exceeded|rate limit/i.test(candidate.message))
 }
 
+/** Delay a retry and reject early if the optional abort signal fires. */
 function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason)
@@ -86,6 +92,7 @@ export async function listRecentEmailIds(gmail: gmail_v1.Gmail, maxResults: numb
   return (listed.data.messages ?? []).flatMap((message) => message.id ? [message.id] : [])
 }
 
+/** Fetch one full message, retrying quota failures before extracting its headers and body. */
 async function fetchEmail(gmail: gmail_v1.Gmail, id: string, onRetry?: () => void): Promise<EmailForAnalysis> {
   let response
   for (let attempt = 0; ; attempt += 1) {

@@ -1,4 +1,4 @@
-// Settings UI for building, loading, ordering, and saving email classification rules.
+/** Settings UI for building, loading, ordering, and saving email classification rules. */
 import { useState } from 'react'
 import { getEmailRules, saveEmailRules } from '../../services/emailRules'
 import type { EmailRule, EmailRuleField, EmailRuleOperator } from '../../types/emailRule'
@@ -73,6 +73,7 @@ const legacyBaselineRulePairs = baselineRules.map((mergedRule) => ({
   mergedRule
 }))
 
+/** Load saved category rules and migrate legacy split subject/body baseline entries once. */
 function getInitialRules(): EmailRule[] {
   const savedRules = getEmailRules()
   const mergedRules = mergeLegacySubjectBodyRules(savedRules, legacyBaselineRulePairs)
@@ -162,7 +163,7 @@ type EmailRulesState = {
   error: string
 }
 
-/** Provides rule-set controls and individual rule editing backed by local browser storage. */
+/** Provide category-rule presets and individual rule editing backed by account storage. */
 function EmailRulesCard() {
   const [state, setState] = useState<EmailRulesState>(() => {
     try {
@@ -182,7 +183,7 @@ function EmailRulesCard() {
   const [wholeWordRegex, setWholeWordRegex] = useState(true)
   const { rules, error } = state
 
-  // Persist first so failed validation/storage never leaves the UI showing unsaved rules.
+  /** Persist before updating the UI so failed storage never appears saved. */
   const updateRules = (nextRules: EmailRule[]): boolean => {
     try {
       const savedRules = saveEmailRules(nextRules)
@@ -197,7 +198,7 @@ function EmailRulesCard() {
     }
   }
 
-  // Append custom rules so their default priority follows the currently loaded rules.
+  /** Append a custom rule so it follows the currently loaded rules. */
   const addRule = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
@@ -216,7 +217,7 @@ function EmailRulesCard() {
     }
   }
 
-  // Transfer the generated phrase pattern into the normal regex rule form.
+  /** Transfer generated phrase text into the ordinary regex rule field. */
   const buildRegex = () => {
     const builtPattern = buildRegexFromPhrases(regexPhrases, wholeWordRegex)
     if (!builtPattern) {
@@ -227,7 +228,7 @@ function EmailRulesCard() {
     setPattern(builtPattern)
   }
 
-  // Rule order controls which matching rule determines an email's display group.
+  /** Reorder category rules; the first matching rule determines the display group. */
   const moveRule = (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction
     if (targetIndex < 0 || targetIndex >= rules.length) {
@@ -245,7 +246,7 @@ function EmailRulesCard() {
     updateRules(nextRules)
   }
 
-  // Restore only missing preset rules, preserving custom rules and current rule order.
+  /** Restore missing preset rules while preserving custom rules and their current order. */
   const loadRuleSet = (ruleSet: EmailRuleSet) => {
     const existingIds = new Set(rules.map(({ id }) => id))
     const missingRules = ruleSet.rules.filter(({ id }) => !existingIds.has(id))
@@ -279,7 +280,7 @@ function EmailRulesCard() {
     updateRules(mergeLegacySubjectBodyRules(nextRules, legacyBaselineRulePairs))
   }
 
-  // Remove preset-owned rules as a group without affecting custom rules.
+  /** Remove preset-owned rules as a group without affecting custom rules. */
   const unloadRuleSet = (ruleSet: EmailRuleSet) => {
     const ruleSetIds = new Set([
       ...ruleSet.rules.map(({ id }) => id),

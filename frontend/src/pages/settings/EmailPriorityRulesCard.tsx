@@ -1,4 +1,4 @@
-// Settings UI for building, loading, ordering, and saving email priority rules.
+/** Settings UI for building, loading, ordering, and saving email priority rules. */
 import { useState } from 'react'
 import {
   getEmailPriorityRules,
@@ -51,6 +51,7 @@ const legacyBaselinePriorityRulePairs = baselinePriorityRules.map((mergedRule) =
   mergedRule
 }))
 
+/** Load saved priority rules and migrate legacy split subject/body baseline entries once. */
 function getInitialPriorityRules(): EmailPriorityRule[] {
   const savedRules = getEmailPriorityRules()
   const mergedRules = mergeLegacySubjectBodyRules(savedRules, legacyBaselinePriorityRulePairs)
@@ -149,7 +150,7 @@ type EmailPriorityRulesState = {
   error: string
 }
 
-/** Provides separate priority rules with the same ordered editing controls as category rules. */
+/** Provide ordered priority-rule editing and persistence controls. */
 function EmailPriorityRulesCard() {
   const [state, setState] = useState<EmailPriorityRulesState>(() => {
     try {
@@ -169,6 +170,7 @@ function EmailPriorityRulesCard() {
   const [wholeWordRegex, setWholeWordRegex] = useState(true)
   const { rules, error } = state
 
+  /** Persist before updating the UI; return false and retain an error on failure. */
   const updateRules = (nextRules: EmailPriorityRule[]): boolean => {
     try {
       const sortedRules = saveEmailPriorityRules(nextRules)
@@ -183,6 +185,7 @@ function EmailPriorityRulesCard() {
     }
   }
 
+  /** Append a new priority rule using the current editor fields. */
   const addRule = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
@@ -200,6 +203,7 @@ function EmailPriorityRulesCard() {
     }
   }
 
+  /** Convert phrase-builder input into a regex pattern for the rule form. */
   const buildRegex = () => {
     const builtPattern = buildRegexFromPhrases(regexPhrases, wholeWordRegex)
     if (!builtPattern) {
@@ -210,7 +214,7 @@ function EmailPriorityRulesCard() {
     setPattern(builtPattern)
   }
 
-  // Higher-priority matches win; rules with the same priority retain their order.
+  /** Move a rule only within its priority band; cross-band order is fixed by priority. */
   const moveRule = (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction
     if (
@@ -232,7 +236,7 @@ function EmailPriorityRulesCard() {
     updateRules(nextRules)
   }
 
-  // Restore missing baseline rules without replacing custom rules or their order.
+  /** Restore missing preset rules in evaluation-set order without replacing custom rules. */
   const loadRuleSet = (ruleSet: EmailPriorityRuleSet) => {
     const missingRules = ruleSet.rules.filter((rule) =>
       !rules.some((existingRule) => areEquivalentEmailPriorityRules(existingRule, rule))
@@ -290,7 +294,7 @@ function EmailPriorityRulesCard() {
     updateRules(mergeLegacySubjectBodyRules(nextRules, legacyBaselinePriorityRulePairs))
   }
 
-  // Remove baseline rules as a group while leaving custom rules in place.
+  /** Remove preset-owned rules as a group while leaving custom rules in place. */
   const unloadRuleSet = (ruleSet: EmailPriorityRuleSet) => {
     const ruleSetIds = new Set([
       ...ruleSet.rules.map(({ id }) => id),

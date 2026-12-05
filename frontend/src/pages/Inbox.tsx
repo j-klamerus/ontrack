@@ -1,4 +1,7 @@
-// Coordinates scanned Gmail messages, manual rule scans, derived signals, and Inbox filtering.
+/**
+ * Coordinates Gmail archive scans, manual rule evaluation, derived signals,
+ * message read state, filtering, and the Inbox's two-panel view.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/Inbox.css'
 import EmailListPanel from './inbox/EmailListPanel'

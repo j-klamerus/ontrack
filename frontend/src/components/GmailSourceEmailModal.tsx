@@ -1,3 +1,4 @@
+/** Loads archived Gmail messages associated with a planner suggestion for source review. */
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import type { DashboardSuggestion } from '../types/dashboardSuggestion'
@@ -26,12 +27,14 @@ type GmailSourceEmailModalProps = {
   onClose: () => void
 }
 
+/** Format a Gmail timestamp, using a clear placeholder for missing or invalid values. */
 function formatReceivedAt(value: string | null): string {
   if (!value) return 'Date unavailable'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString()
 }
 
+/** Resolve source references against the saved archive and present matching emails. */
 function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) {
   const [emails, setEmails] = useState<GmailAnalysis[]>([])
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null)
@@ -52,6 +55,7 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
   useEffect(() => {
     let isActive = true
 
+    /** Load each referenced archived email and report missing sources without losing matches. */
     const loadSourceEmail = async () => {
       try {
         const analyses = await getSavedGmailAnalyses()
@@ -88,6 +92,7 @@ function GmailSourceEmailModal({ source, onClose }: GmailSourceEmailModalProps) 
   }, [sourceReferences])
 
   useEffect(() => {
+    /** Close the source dialog when Escape is pressed. */
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }

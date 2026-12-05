@@ -1,3 +1,7 @@
+/**
+ * Commitment page controller for account-owned items, filtering, editing,
+ * duplicate handling, and Gmail suggestion review.
+ */
 import { useEffect, useMemo, useState } from 'react'
 import CommitmentFormModal from './commitments/CommitmentFormModal'
 import CommitmentSummaryCards from './commitments/CommitmentSummaryCards'
@@ -35,6 +39,7 @@ type CommitmentsProps = {
   onSelectionHandled: () => void
 }
 
+/** Render commitment filters, summaries, forms, and reviewable Gmail suggestions. */
 function Commitments({
   onViewInCalendar,
   selectionRequest,

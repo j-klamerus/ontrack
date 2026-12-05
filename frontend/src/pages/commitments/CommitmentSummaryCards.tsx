@@ -1,3 +1,4 @@
+/** Display aggregate total, upcoming, overdue, and completed commitment counts. */
 import { AlertCircle, CalendarClock, CheckCircle2, ClipboardList } from 'lucide-react'
 
 type Summary = {
@@ -11,6 +12,7 @@ type CommitmentSummaryCardsProps = {
   summary: Summary
 }
 
+/** Render the supplied commitment counts without owning or changing planner state. */
 function CommitmentSummaryCards({ summary }: CommitmentSummaryCardsProps) {
   return (
     <div className="summary-grid">

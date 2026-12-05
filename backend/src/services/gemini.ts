@@ -1,3 +1,7 @@
+/**
+ * Sends normalized Gmail messages to Gemini and validates structured analysis results.
+ * Handles fallback models, response repair, batch splitting, and scan cancellation.
+ */
 import type { EmailForAnalysis } from './gmail.js'
 
 type EmailEventAnalysis = {
@@ -58,6 +62,7 @@ type ModelSelection = {
   signal?: AbortSignal
 }
 
+/** Parse the positive integer batch limit or use the default; invalid configuration fails explicitly. */
 function getBatchSize(): number {
   const configured = process.env.GEMINI_BATCH_SIZE
   if (configured === undefined || configured === '') return defaultBatchSize
@@ -328,6 +333,7 @@ ${JSON.stringify(promptEmails)}`
   }
 }
 
+/** Retry availability failures with the configured fallback model at most once per scan. */
 async function requestWithFallback(
   emails: EmailForAnalysis[],
   apiKey: string,
@@ -353,6 +359,7 @@ async function requestWithFallback(
   }
 }
 
+/** Analyze one batch, splitting incomplete responses and retrying omitted messages individually. */
 async function analyzeBatch(
   emails: EmailForAnalysis[],
   apiKey: string,

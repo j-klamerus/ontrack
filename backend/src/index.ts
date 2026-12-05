@@ -1,3 +1,7 @@
+/**
+ * Express API entry point for authenticated Gmail workflows, email-rule evaluation,
+ * and Google Calendar route registration.
+ */
 import cors from 'cors'
 import 'dotenv/config'
 import express, { type NextFunction, type Request, type Response } from 'express'
@@ -146,6 +150,7 @@ app.post('/api/email-rules/evaluate', (req, res) => {
   }
 })
 
+/** Return the verified user's Gmail connection state from encrypted local storage. */
 app.get('/api/gmail/status', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   try {
     res.json({ connected: Boolean(req.userId && await connectionStore.has('gmail', req.userId)) })
@@ -219,6 +224,7 @@ app.get('/auth/google/callback', async (req, res) => {
   }
 })
 
+/** Load the signed-in user's encrypted analyzed-email archive without HTTP caching. */
 app.get('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   if (!req.userId) {
     res.status(401).json({ error: 'Sign in to load saved emails.' })
@@ -233,6 +239,7 @@ app.get('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedReq
   }
 })
 
+/** Update read labels in Gmail and mirror the result into the saved email archive. */
 app.patch('/api/emails/read-state', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   const userId = req.userId
   if (!userId) {
@@ -293,6 +300,7 @@ app.patch('/api/emails/read-state', requireSignedInUser, async (req: Authenticat
 
 const activeEmailScans = new Map<string, AbortController>()
 
+/** Delete the user's Gmail token, refusing while an email scan is active. */
 app.delete('/api/gmail/connection', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   if (!req.userId) {
     res.status(401).json({ error: 'Sign in before disconnecting Gmail.' })
@@ -312,6 +320,7 @@ app.delete('/api/gmail/connection', requireSignedInUser, async (req: Authenticat
   }
 })
 
+/** Clear the user's saved analyses, refusing while a scan could write new archive data. */
 app.delete('/api/emails/archive', requireSignedInUser, async (req: AuthenticatedRequest, res) => {
   if (!req.userId) {
     res.status(401).json({ error: 'Sign in to clear saved emails.' })
@@ -450,6 +459,7 @@ app.post('/api/emails/analyze', requireSignedInUser, async (req: AuthenticatedRe
 })
 
 /** Ask the signed-in user's running scan to stop after discarding its unfinished batch. */
+/** Abort this user's active scan; completed analysis batches remain eligible for saving. */
 app.post('/api/emails/analyze/stop', requireSignedInUser, (req: AuthenticatedRequest, res) => {
   res.set('Cache-Control', 'no-store')
   const scan = req.userId ? activeEmailScans.get(req.userId) : undefined
@@ -457,6 +467,7 @@ app.post('/api/emails/analyze/stop', requireSignedInUser, (req: AuthenticatedReq
   res.json({ stopping: scan !== undefined })
 })
 
+/** Construct the Gmail OAuth client using backend-only credentials. */
 function createOAuthClient() {
   return new google.auth.OAuth2(
     GOOGLE_CLIENT_ID!,
@@ -465,6 +476,7 @@ function createOAuthClient() {
   )
 }
 
+/** Create a Gmail API client authenticated with one user's stored refresh token. */
 function createGmailClient(refreshToken: string) {
   const auth = createOAuthClient()
   auth.setCredentials({ refresh_token: refreshToken })
@@ -473,9 +485,11 @@ function createGmailClient(refreshToken: string) {
 
 type JsonRecord = Record<string, unknown>
 
+/** Type guard used to validate untrusted JSON request bodies. */
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** Validate a category rule's field, operator, pattern, and label bounds. */
 const isEmailRule = (value: unknown): value is EmailRule =>
   isRecord(value) &&
   typeof value.id === 'string' &&
@@ -491,6 +505,7 @@ const isEmailRule = (value: unknown): value is EmailRule =>
   value.label.trim().length > 0 &&
   value.label.length <= 60
 
+/** Validate the same matcher fields plus a supported priority value. */
 const isEmailPriorityRule = (value: unknown): value is EmailPriorityRule =>
   isRecord(value) &&
   typeof value.id === 'string' &&
@@ -504,6 +519,7 @@ const isEmailPriorityRule = (value: unknown): value is EmailPriorityRule =>
   value.pattern.length <= 200 &&
   (value.priority === 'High' || value.priority === 'Medium' || value.priority === 'Low')
 
+/** Validate spam matchers before passing them to the rule evaluator. */
 const isEmailSpamRule = (value: unknown): value is EmailSpamRule =>
   isRecord(value) &&
   typeof value.id === 'string' &&
@@ -516,11 +532,13 @@ const isEmailSpamRule = (value: unknown): value is EmailSpamRule =>
   value.pattern.trim().length > 0 &&
   value.pattern.length <= 200
 
+/** Require bounded email-address strings for the blocked-sender list. */
 const isBlockedSender = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 320 &&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
+/** Bound message fields accepted by the unauthenticated rule-evaluation endpoint. */
 const isRuleEvaluationEmail = (value: unknown): value is RuleEvaluationEmail =>
   isRecord(value) &&
   typeof value.id === 'number' &&

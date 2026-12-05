@@ -1,3 +1,4 @@
+/** Settings panel for shared event and commitment category names and colors. */
 import { Plus, Trash2 } from 'lucide-react'
 import type { EventCategoryDefinition } from '../../constants/eventCategories'
 
@@ -12,6 +13,7 @@ type CategorySettingsCardProps = {
   onRemoveCategory: (category: EventCategoryDefinition) => void
 }
 
+/** Display categories and forward add/remove/edit actions to the Settings page. */
 function CategorySettingsCard({
   categories,
   categoryName,

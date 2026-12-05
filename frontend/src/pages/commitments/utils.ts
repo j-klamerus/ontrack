@@ -1,5 +1,7 @@
+/** Commitment status and due-date formatting shared by page cards and lists. */
 import type { Commitment, CommitmentStatus } from '../../types/commitment'
 
+/** Completed status takes precedence; otherwise compare the due date/time with now. */
 export const getStatus = (commitment: Commitment): CommitmentStatus => {
   if (commitment.completed) {
     return 'Completed'
@@ -14,6 +16,7 @@ export const getStatus = (commitment: Commitment): CommitmentStatus => {
   return dueAt < new Date() ? 'Overdue' : 'Upcoming'
 }
 
+/** Format the due date, including its time only when one is present. */
 export const formatDueDate = (date: string, time: string) => {
   const dueAt = new Date(time ? `${date}T${time}:00` : `${date}T00:00:00`)
 

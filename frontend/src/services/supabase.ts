@@ -1,3 +1,7 @@
+/**
+ * Configures the browser Supabase client and preserves only a short-lived sign-in
+ * snapshot when Google OAuth temporarily leaves the application.
+ */
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -34,6 +38,7 @@ const supabase = supabaseUrl && supabaseAnonKey
 
 export const isSupabaseConfigured = supabase !== null
 
+/** Return the configured client, or fail explicitly when frontend credentials are absent. */
 export function getSupabaseClient() {
   if (!supabase) {
     throw new Error(

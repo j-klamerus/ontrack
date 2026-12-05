@@ -55,6 +55,7 @@ type EmailListPanelProps = {
 }
 
 /** Renders scan controls and the grouped email list from Inbox's current results. */
+/** Render Inbox controls and grouped message rows; mutations are delegated to the page. */
 function EmailListPanel({
   emails,
   filteredEmails,

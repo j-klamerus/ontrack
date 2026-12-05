@@ -45,6 +45,7 @@ export class CalendarSelectionStore {
     return result
   }
 
+  /** Read the user's selection; missing files mean no choice has been initialized. */
   get(userId: string): Promise<Selection> {
     return this.run(() => this.read(userId))
   }

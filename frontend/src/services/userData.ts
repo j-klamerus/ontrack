@@ -1,3 +1,7 @@
+/**
+ * Keeps account-owned application values in an isolated browser cache and synchronizes
+ * them with Supabase using versioned pending writes and explicit sync status events.
+ */
 import { getSupabaseClient } from './supabase'
 
 const TABLE_NAME = 'user_app_data'
@@ -150,6 +154,7 @@ export function activateUserData(userId: string): Promise<{ needsLegacyImport: b
   return activationPromise
 }
 
+/** Merge cloud rows with this account's cache, then queue local-only or pending values for upload. */
 async function loadUserData(
   userId: string,
   storage: ReturnType<typeof createUserScopedStorage>
@@ -335,6 +340,7 @@ export function clearActiveUserData(): void {
   activationPromise = null
 }
 
+/** Persist a versioned pending value and drain queued writes in order, reporting failures to the UI. */
 function queueWrite(change: Omit<PendingWrite, 'version'>): void {
   const pendingWrite: PendingWrite = { ...change, version: ++nextWriteVersion }
   const pendingKey = getPendingWriteKey(change.userId, change.key)
@@ -387,6 +393,7 @@ function queueWrite(change: Omit<PendingWrite, 'version'>): void {
     })
 }
 
+/** Upserts one account/key pair; the caller retains pending state if this rejects. */
 async function writeToSupabase(change: PendingWrite): Promise<void> {
   const { error } = await getSupabaseClient()
     .from(TABLE_NAME)

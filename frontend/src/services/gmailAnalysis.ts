@@ -1,3 +1,7 @@
+/**
+ * Browser client for authenticated Gmail analysis and archive APIs; validates service
+ * responses and adapts saved analysis records to the Inbox's email model.
+ */
 import { getSupabaseClient } from './supabase'
 import { MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from './emailScanLimit'
 import type { EmailSignal, StudentEmail } from '../types/email'
@@ -34,6 +38,7 @@ export type GmailAnalysisProgress = {
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
 
+/** Hash a Gmail ID into a stable positive numeric Inbox ID. */
 export function getStableGmailNumericId(value: string): number {
   let hash = 2166136261
   for (let index = 0; index < value.length; index += 1) {
@@ -42,6 +47,7 @@ export function getStableGmailNumericId(value: string): number {
   return 1_000_000_000 + (hash >>> 0)
 }
 
+/** Add the current Supabase bearer token to a backend request. */
 async function authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const { data: { session } } = await getSupabaseClient().auth.getSession()
   if (!session?.access_token) throw new Error('Sign in before connecting Gmail or analyzing email.')
@@ -56,6 +62,7 @@ async function authenticatedFetch(path: string, init: RequestInit = {}): Promise
   })
 }
 
+/** Parse a JSON response and convert backend error payloads into thrown errors. */
 async function readApiJson(response: Response): Promise<Record<string, unknown>> {
   const value: unknown = await response.json().catch(() => null)
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -68,17 +75,20 @@ async function readApiJson(response: Response): Promise<Record<string, unknown>>
   return object
 }
 
+/** Query whether the backend has a stored Gmail connection for the signed-in user. */
 export async function getGmailConnectionStatus(): Promise<boolean> {
   const body = await readApiJson(await authenticatedFetch('/api/gmail/status'))
   if (typeof body.connected !== 'boolean') throw new Error('The Gmail connection status was invalid.')
   return body.connected
 }
 
+/** Delete the backend's Gmail connection without clearing archived analyses. */
 export async function disconnectGmail(): Promise<void> {
   const body = await readApiJson(await authenticatedFetch('/api/gmail/connection', { method: 'DELETE' }))
   if (body.disconnected !== true) throw new Error('The Gmail disconnect response was invalid.')
 }
 
+/** Request the backend-generated Google authorization URL for Gmail. */
 export async function startGmailConnection(): Promise<string> {
   const body = await readApiJson(await authenticatedFetch('/auth/google/start'))
   if (typeof body.authorizationUrl !== 'string') throw new Error('The Gmail authorization URL was missing.')
@@ -93,6 +103,7 @@ export function summarizeGmailAnalyses(analyses: GmailAnalysis[]): GmailScanSumm
   }
 }
 
+/** Load and validate this user's saved backend email analyses. */
 export async function getSavedGmailAnalyses(): Promise<GmailAnalysis[]> {
   const body = await readApiJson(await authenticatedFetch('/api/emails/archive'))
   if (!Array.isArray(body.emails) || !body.emails.every(isGmailAnalysis)) {
@@ -101,6 +112,7 @@ export async function getSavedGmailAnalyses(): Promise<GmailAnalysis[]> {
   return body.emails
 }
 
+/** Update 1-100 unique archived Gmail IDs and their Gmail read labels. */
 export async function setGmailReadStates(ids: string[], read: boolean): Promise<void> {
   if (ids.length < 1 || ids.length > 100 || ids.some((id) => !id) || new Set(ids).size !== ids.length) {
     throw new Error('Provide between 1 and 100 unique Gmail message IDs.')
@@ -122,6 +134,7 @@ export async function stopGmailAnalysis(): Promise<void> {
   await readApiJson(await authenticatedFetch('/api/emails/analyze/stop', { method: 'POST' }))
 }
 
+/** Run a bounded Gmail scan, preferring the NDJSON stream when progress is requested. */
 export async function analyzeGmail(
   maxResults = 20,
   onProgress?: (progress: GmailAnalysisProgress) => void,
@@ -150,6 +163,7 @@ export async function analyzeGmail(
   return body.emails
 }
 
+/** Consume activity/progress/result events and release the stream reader on completion or error. */
 export async function readGmailAnalysisStream(
   response: Response,
   onProgress: (progress: GmailAnalysisProgress) => void,
@@ -251,6 +265,7 @@ export function toStudentEmails(analyses: GmailAnalysis[]): StudentEmail[] {
   })
 }
 
+/** Validate the saved/API analysis shape before it reaches Inbox components. */
 function isGmailAnalysis(value: unknown): value is GmailAnalysis {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const email = value as Record<string, unknown>

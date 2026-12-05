@@ -19,6 +19,7 @@ type CalendarSuggestionsPanelProps = {
   onSaveSuggestion: () => void
 }
 
+/** Render reviewable Gmail event suggestions and the selected suggestion's source-email modal. */
 function CalendarSuggestionsPanel({
   suggestions,
   categoryOptions,

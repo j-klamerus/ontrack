@@ -1,3 +1,4 @@
+/** Shared planner card and action button for events, commitments, and suggestions. */
 import { useRef, type ReactNode } from 'react'
 import { CalendarDays, Check, ClipboardList, Pencil, Save, Send, Trash2, X } from 'lucide-react'
 import type { EventCategory, EventPriority } from '../types/calendarEvent'
@@ -60,6 +61,7 @@ const actionLabels: Record<PlannerActionKind, string> = {
   cancel: 'Cancel'
 }
 
+/** Render a labeled action button using the icon associated with its action kind. */
 export function PlannerItemAction({
   kind,
   onClick,
@@ -81,6 +83,7 @@ export function PlannerItemAction({
   )
 }
 
+/** Render planner content, optional edit state, source content, and expandable actions. */
 export function PlannerItemCard({
   id,
   className,

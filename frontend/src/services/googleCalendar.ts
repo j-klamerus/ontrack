@@ -317,6 +317,7 @@ export async function resetSelectedGoogleCalendarId(): Promise<void> {
 }
 
 /** Resolve a saved choice, or choose a default only when no choice is saved. */
+/** Resolve the saved calendar or choose the best available default when none is saved. */
 export function resolveSelectedGoogleCalendar(
   calendars: GoogleCalendarInfo[],
   savedCalendarId: string | null

@@ -1,3 +1,4 @@
+/** Commitment row/card with completion, source-email, edit, delete, and navigation actions. */
 import { useState } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
 import GmailSourceEmailModal from '../../components/GmailSourceEmailModal'
@@ -14,6 +15,7 @@ type CommitmentCardProps = {
   isSelected: boolean
 }
 
+/** Render one commitment and delegate every change through the supplied callbacks. */
 function CommitmentCard({
   commitment,
   onToggleCompletion,

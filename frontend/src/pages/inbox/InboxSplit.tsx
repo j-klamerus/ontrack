@@ -1,3 +1,4 @@
+/** Resizable desktop split between the Inbox list and selected-message detail. */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import ResizeHandle from '../../components/ResizeHandle'
 
@@ -10,6 +11,7 @@ type InboxSplitProps = {
   detail: ReactNode
 }
 
+/** Measure available width and constrain the list pane while preserving detail space. */
 function InboxSplit({ list, detail }: InboxSplitProps) {
   const shellRef = useRef<HTMLDivElement>(null)
   const [shellWidth, setShellWidth] = useState(0)

@@ -1,3 +1,7 @@
+/**
+ * Account settings page for preferences and integrations; connection cards and
+ * category/rule panels own their respective persistence flows.
+ */
 import { useEffect, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import demoUser from '../data/demoUser.json'
@@ -88,6 +92,7 @@ type SettingsProps = {
 }
 
 /** Saves general preferences here; categories and email rules manage their own storage. */
+/** Coordinates dirty-state, account preferences, connection actions, and setup launch. */
 function Settings({
   user,
   userId,

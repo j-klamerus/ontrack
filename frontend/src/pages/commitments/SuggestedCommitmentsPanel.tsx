@@ -1,3 +1,4 @@
+/** Reviewable Gmail commitment suggestions with inline editing and source-email details. */
 import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
@@ -19,6 +20,7 @@ type SuggestedCommitmentsPanelProps = {
   onSave: () => void
 }
 
+/** Render suggested commitments and delegate review or save actions to the parent. */
 function SuggestedCommitmentsPanel({
   suggestions,
   categories,

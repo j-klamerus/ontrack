@@ -1,3 +1,4 @@
+/** Collapsible key for shared event categories, item types, and priorities. */
 import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { getEventCategoryColor } from '../constants/eventCategories'
@@ -15,6 +16,7 @@ type PlannerKeyProps = {
 
 const priorities: EventPriority[] = ['High', 'Medium', 'Low']
 
+/** Render the page-specific key using the saved default-open preference. */
 export function PlannerKey({ categories, page }: PlannerKeyProps) {
   const [isOpen, setIsOpen] = useState(() => getPlannerKeyDefaultOpen(page))
 

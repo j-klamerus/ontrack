@@ -1,3 +1,4 @@
+/** Settings panels for appearance, planner-key defaults, reminders, and integrations. */
 import type { SettingsState } from './types'
 import ToggleRow from './ToggleRow'
 import GoogleCalendarConnectionCard from './GoogleCalendarConnectionCard'
@@ -11,6 +12,7 @@ type PreferenceSettingsCardsProps = {
   updateSetting: <K extends keyof SettingsState>(key: K, value: SettingsState[K]) => void
 }
 
+/** Render preference controls and forward setting changes to the Settings page. */
 function PreferenceSettingsCards({
   selectedCalendarId,
   selectionLoading,

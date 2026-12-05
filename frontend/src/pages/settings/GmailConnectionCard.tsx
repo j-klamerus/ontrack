@@ -1,3 +1,4 @@
+/** Gmail connection status, account profile, and connect/disconnect controls. */
 import { Mail } from 'lucide-react'
 import type { UserProfile } from '../../types/user'
 import { MIN_EMAIL_SCAN_LIMIT, MAX_EMAIL_SCAN_LIMIT } from '../../services/emailScanLimit'
@@ -11,6 +12,7 @@ type GmailConnectionCardProps = {
   onDisconnect: () => void
 }
 
+/** Render the current Gmail state while the parent owns OAuth and disconnect actions. */
 function GmailConnectionCard({ user, connected, busyAction, error, onConnect, onDisconnect }: GmailConnectionCardProps) {
   return (
     <section className="settings-card gmail-connection-card" aria-labelledby="gmail-connection-heading">

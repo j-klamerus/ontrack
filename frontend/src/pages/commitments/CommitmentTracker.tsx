@@ -1,3 +1,4 @@
+/** Commitment list, filters, active/completed groups, and page-owned action callbacks. */
 import { Plus, Trash2 } from 'lucide-react'
 import { PlannerKey } from '../../components/PlannerKey'
 import type { Commitment, Priority } from '../../types/commitment'
@@ -30,6 +31,7 @@ type CommitmentTrackerProps = {
   onViewInCalendar: (request: PlannerItemSelection) => void
 }
 
+/** Render active and completed commitments using shared cards and parent callbacks. */
 function CommitmentTracker({
   commitments,
   onAddCommitment,

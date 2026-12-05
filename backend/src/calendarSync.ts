@@ -56,6 +56,7 @@ export class CalendarSyncStore {
     return result
   }
 
+  /** Load existing local-to-Google event associations for a user/calendar pair. */
   list(userId: string, calendarId: string): Promise<SyncEntries> {
     const path = this.pathFor(userId, calendarId)
     return this.run(path, () => this.read(path))

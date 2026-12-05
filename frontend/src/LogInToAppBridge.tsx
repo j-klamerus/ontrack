@@ -1,3 +1,7 @@
+/**
+ * Resolves Supabase authentication and account-data readiness before mounting the app.
+ * Also owns explicit legacy-data import, sync retry, and safe sign-out sequencing.
+ */
 import { useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import Login from './pages/LogIn'
@@ -22,6 +26,7 @@ import { resetWelcomeSession } from './services/welcome'
 const supabaseSetupError =
     'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env, then restart Vite.'
 
+/** Switches between login, account-data onboarding, and the authenticated application. */
 function App() {
     const [session, setSession] = useState<Session | null>(null)
     const [authResolved, setAuthResolved] = useState(!isSupabaseConfigured)
@@ -158,6 +163,7 @@ function App() {
         }
     }, [authResolved, userId])
 
+    /** Flush account writes before signing out so failed saves remain visible to the user. */
     const handleLogOut = async () => {
         try {
             await flushUserDataWrites()
@@ -176,6 +182,7 @@ function App() {
         }
     }
 
+    /** Retry loading and persisting the active account's pending Supabase values. */
     const handleRetryDataSync = async () => {
         try {
             await retryUserDataSync()

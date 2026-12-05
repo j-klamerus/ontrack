@@ -1,3 +1,4 @@
+/** Accessible pointer- and keyboard-driven resize separator for split layouts. */
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 type ResizeHandleProps = {
@@ -11,6 +12,7 @@ type ResizeHandleProps = {
   onSizeChange: (size: number) => void
 }
 
+/** Clamp resize input and report rounded pixel sizes through the caller's callback. */
 function ResizeHandle({
   className,
   label,
@@ -24,10 +26,12 @@ function ResizeHandle({
   const dragRef = useRef<{ pointerId: number; startPosition: number; startSize: number } | null>(null)
   const [dragging, setDragging] = useState(false)
 
+  /** Clamp and round the requested size before notifying the parent. */
   const changeSize = (nextSize: number) => {
     onSizeChange(Math.round(Math.max(minSize, Math.min(nextSize, maxSize))))
   }
 
+  /** Capture the primary pointer and save the drag's starting coordinate and size. */
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || dragRef.current) return
     event.preventDefault()
@@ -41,6 +45,7 @@ function ResizeHandle({
     setDragging(true)
   }
 
+  /** Apply pointer movement only for the pointer that began the active drag. */
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
     if (drag?.pointerId === event.pointerId) {
@@ -49,12 +54,14 @@ function ResizeHandle({
     }
   }
 
+  /** Release drag state for the matching pointer on up, cancel, or lost capture. */
   const endDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (dragRef.current?.pointerId !== event.pointerId) return
     dragRef.current = null
     setDragging(false)
   }
 
+  /** Support 20-pixel arrow-key steps and Home/End bounds on the active axis. */
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     let nextSize: number
     if (orientation === 'vertical') {

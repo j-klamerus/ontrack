@@ -1,3 +1,4 @@
+/** Dashboard aggregate counts for scanned email, high priority, commitments, and events. */
 import { AlertCircle, CalendarDays, ClipboardCheck, Mail } from 'lucide-react'
 import type { DashboardSummary } from './types'
 
@@ -5,6 +6,7 @@ type SummaryCardsProps = {
   summary: DashboardSummary
 }
 
+/** Render the supplied Dashboard metrics without owning their loading or refresh state. */
 function SummaryCards({ summary }: SummaryCardsProps) {
   return (
     <div className="summary-grid">

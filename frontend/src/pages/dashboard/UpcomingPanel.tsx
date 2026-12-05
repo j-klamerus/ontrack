@@ -1,3 +1,4 @@
+/** Dashboard list of upcoming planner items with links back to their source pages. */
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
 import { formatDateTime } from './formatters'
 import type { DashboardUpcomingItem } from './types'
@@ -9,6 +10,7 @@ type UpcomingPanelProps = {
   onViewInCommitments: (request: PlannerItemSelection) => void
 }
 
+/** Render upcoming event/commitment cards and forward cross-page selection requests. */
 function UpcomingPanel({ items, onViewInCalendar, onViewInCommitments }: UpcomingPanelProps) {
   return (
     <section className="dashboard-panel" aria-labelledby="upcoming-heading">

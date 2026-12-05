@@ -41,6 +41,7 @@ function GoogleCalendarConnectionCard({ selectedCalendarId, selectionLoading, se
     }
 
     let isMounted = true
+    /** Load status first, then accessible calendars; ignore results after unmount. */
     const loadConnection = async () => {
       try {
         const connected = await getGoogleCalendarStatus()
@@ -77,6 +78,7 @@ function GoogleCalendarConnectionCard({ selectedCalendarId, selectionLoading, se
     }
   }, [])
 
+  /** Request OAuth, preserve the On Track session, then navigate to Google consent. */
   const handleConnect = async () => {
     setError(null)
     setMessage(null)
@@ -108,6 +110,7 @@ function GoogleCalendarConnectionCard({ selectedCalendarId, selectionLoading, se
     }
   }
 
+  /** Stage a calendar selection in the parent Settings state for its save flow. */
   const handleCalendarChange = (calendarId: string) => {
     onCalendarChange(calendarId)
     setError(null)

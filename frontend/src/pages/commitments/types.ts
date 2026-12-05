@@ -1,3 +1,4 @@
+/** Shared Commitment page filters and the Gmail-derived suggestion type. */
 import type { CommitmentStatus, Priority } from '../../types/commitment'
 import type { DashboardSuggestion } from '../../types/dashboardSuggestion'
 

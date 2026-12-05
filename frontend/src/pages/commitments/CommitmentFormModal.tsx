@@ -1,3 +1,4 @@
+/** Controlled add/edit form for one commitment; persistence remains with the parent page. */
 import type { Commitment } from '../../types/commitment'
 import type { EventCategory } from '../../types/calendarEvent'
 import { priorityOptions } from './types'
@@ -13,6 +14,7 @@ type CommitmentFormModalProps = {
   onDelete: (id: number) => void
 }
 
+/** Present commitment fields and forward edits, save, delete, and close actions. */
 function CommitmentFormModal({
   commitment,
   isAdding,

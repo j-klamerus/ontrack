@@ -1,3 +1,4 @@
+/** Editable, reviewable suggested reply card backed by the saved reply service. */
 import { useRef, useState } from 'react'
 import { PlannerItemAction } from './PlannerItemCard'
 import { useExpandableCardActions } from './useExpandableCardActions'
@@ -12,6 +13,7 @@ type SuggestedReplyCardProps = {
   onSave: (emailId: number, reply: string) => void
 }
 
+/** Render a reply suggestion and persist confirmed, dismissed, or edited outcomes. */
 function SuggestedReplyCard({ email, reply, onResolve, onSave }: SuggestedReplyCardProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [draft, setDraft] = useState(reply)
@@ -19,6 +21,7 @@ function SuggestedReplyCard({ email, reply, onResolve, onSave }: SuggestedReplyC
   const cardRef = useRef<HTMLElement | null>(null)
   const actionDisclosure = useExpandableCardActions(cardRef, isEditing)
 
+  /** Mark the suggestion reviewed and notify the parent; surface persistence errors. */
   const handleResolve = (status: 'confirmed' | 'dismissed') => {
     try {
       resolveSuggestedReply(email.id, status)
@@ -29,6 +32,7 @@ function SuggestedReplyCard({ email, reply, onResolve, onSave }: SuggestedReplyC
     }
   }
 
+  /** Validate and save the edited reply before notifying the parent. */
   const handleSave = () => {
     const updatedReply = draft.trim()
     if (!updatedReply) {

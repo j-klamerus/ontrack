@@ -1,3 +1,7 @@
+/**
+ * Loads account planner data and Gmail summaries to present upcoming items,
+ * reviewable suggestions, and cross-page planner actions.
+ */
 import { useEffect, useMemo, useState } from 'react'
 import { PlannerKey } from '../components/PlannerKey'
 import ReviewSuggestionsPanel from './dashboard/ReviewSuggestionsPanel'
@@ -75,6 +79,7 @@ type DashboardProps = {
   onViewInCommitments: (request: PlannerItemSelection) => void
 }
 
+/** Render the user's planner overview and coordinate suggestion review actions. */
 function Dashboard({ user, userId, emailSummary, onViewInCalendar, onViewInCommitments }: DashboardProps) {
   const eventCategories = getEventCategories()
   const [greeting] = useState(() => getWelcomeGreeting(userId))

@@ -83,6 +83,7 @@ type CalendarProps = {
   onViewInCommitments: (request: PlannerItemSelection) => void
 }
 
+/** Render local and Google events while coordinating planner actions and selection requests. */
 function Calendar({
   userId,
   selectionRequest,

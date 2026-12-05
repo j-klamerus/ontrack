@@ -1,3 +1,4 @@
+/** Premium preview page for the account's Gmail scan limit and email-rule controls. */
 import { useState } from 'react'
 import { Mail, Sparkles } from 'lucide-react'
 import {
@@ -12,6 +13,7 @@ import EmailPriorityRulesCard from './settings/EmailPriorityRulesCard'
 import EmailSpamSettingsCard from './settings/EmailSpamSettingsCard'
 import '../styles/PremiumFeatures.css'
 
+/** Load the saved scan limit while preserving a visible error if storage is invalid. */
 function getInitialScanLimit(): { value: number; error: string | null } {
   try {
     return { value: getEmailScanLimit(), error: null }
@@ -23,6 +25,7 @@ function getInitialScanLimit(): { value: number; error: string | null } {
   }
 }
 
+/** Render scan-limit controls and persist each selected limit to account data. */
 function PremiumFeatures() {
   const [initialScanLimit] = useState(getInitialScanLimit)
   const [emailScanLimit, setEmailScanLimit] = useState(initialScanLimit.value)

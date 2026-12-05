@@ -1,3 +1,4 @@
+/** Shared Dashboard review UI for Gmail commitment and calendar-event suggestions. */
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { PlannerItemAction, PlannerItemCard } from '../../components/PlannerItemCard'
 import GmailSourceEmailModal from '../../components/GmailSourceEmailModal'
@@ -21,6 +22,7 @@ type ReviewSuggestionsPanelProps = {
   onSave: () => void
 }
 
+/** Render suggestion cards and delegate editing, source-email, confirm, and dismiss actions. */
 function ReviewSuggestionsPanel({
   title,
   headingId,

@@ -1,3 +1,7 @@
+/**
+ * Authenticated application shell: owns page navigation, shared planner selections,
+ * account-level indicators, and Settings/setup transitions.
+ */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '@supabase/supabase-js'
 import {
@@ -62,6 +66,7 @@ type AppProps = {
   initialPage?: 'Dashboard' | 'Settings'
 }
 
+/** Renders the selected page and coordinates state that crosses page boundaries. */
 function App({ user, onLogOut, authError, initialPage = 'Dashboard' }: AppProps) {
   const layoutRef = useRef<HTMLDivElement>(null)
   const [layoutWidth, setLayoutWidth] = useState(0)

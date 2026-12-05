@@ -1,3 +1,7 @@
+/**
+ * Stores each user's bounded Gmail analysis archive as an authenticated encrypted
+ * file and serializes archive reads, merges, and clears.
+ */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -16,12 +20,14 @@ export class EmailArchive {
     return join(this.directory, `${createHash('sha256').update(userId).digest('hex')}.json`)
   }
 
+  /** Serialize operations while allowing the queue to continue after a rejected operation. */
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.queue.then(operation)
     this.queue = result.then(() => undefined, () => undefined)
     return result
   }
 
+  /** Decrypt one user's file and fail explicitly if its envelope or contents are invalid. */
   private async read(userId: string): Promise<ArchivedEmail[]> {
     let contents: string
     try {
@@ -50,6 +56,7 @@ export class EmailArchive {
     }
   }
 
+  /** Read and validate one user's archive; absent files represent an empty archive. */
   get(userId: string): Promise<ArchivedEmail[]> {
     return this.enqueue(() => this.read(userId))
   }
@@ -65,6 +72,7 @@ export class EmailArchive {
     })
   }
 
+  /** Merge by Gmail ID, keep the newest 100, and atomically encrypt the archive. */
   merge(userId: string, emails: ArchivedEmail[]): Promise<ArchivedEmail[]> {
     return this.enqueue(async () => {
       const existing = await this.read(userId)
@@ -95,10 +103,12 @@ export class EmailArchive {
   }
 }
 
+/** Narrow unknown archive JSON to a plain object before inspecting its fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Validate the persisted analysis shape before returning decrypted archive contents. */
 function isArchivedEmail(item: unknown): item is ArchivedEmail {
   if (!isRecord(item)) return false
   return typeof item.id === 'string' && item.id.length > 0 &&

@@ -1,3 +1,4 @@
+/** Reusable accessible checkbox row for a labeled Settings preference. */
 type ToggleRowProps = {
   label: string
   description: string
@@ -5,6 +6,7 @@ type ToggleRowProps = {
   onChange: (checked: boolean) => void
 }
 
+/** Display one preference toggle and report its changed checked state. */
 function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
   return (
     <label className="toggle-row">

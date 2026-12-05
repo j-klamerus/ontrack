@@ -1,8 +1,10 @@
+/** Supabase email/password and Google sign-in form shown before authentication. */
 import { useState, type FormEvent } from 'react'
 import { getSupabaseClient } from '../services/supabase'
 import { Logo } from '../components/Logo'
 import './LogIn.css'
 
+/** Render account creation/sign-in forms and surface Supabase authentication results. */
 function Login() {
   const [isRegistering, setIsRegistering] = useState(false)
   const [email, setEmail] = useState('')
@@ -12,6 +14,7 @@ function Login() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  /** Validate confirmation locally, then create an account or sign in with password. */
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
@@ -56,6 +59,7 @@ function Login() {
     }
   }
 
+  /** Start Supabase-managed Google sign-in and report provider errors in the form. */
   const handleGoogleSignIn = async () => {
     setFormError(null)
     setSuccessMessage(null)

@@ -1,3 +1,4 @@
+/** Dashboard panel that selects saved suggested replies for the current email set. */
 import SuggestedReplyCard from './SuggestedReplyCard'
 import { getSuggestedReplies } from '../services/suggestedReplies'
 import type { StudentEmail } from '../types/email'
@@ -10,6 +11,7 @@ type SuggestedRepliesPanelProps = {
   onRepliesChange: (replies: Record<string, string>) => void
 }
 
+/** Render reply cards and refresh the parent list after a card action. */
 function SuggestedRepliesPanel({
   emails,
   replies,
@@ -18,6 +20,7 @@ function SuggestedRepliesPanel({
 }: SuggestedRepliesPanelProps) {
   const replyItems = emails.filter((email) => Boolean(replies[email.id]))
 
+  /** Re-read saved replies after a child confirms, dismisses, or saves one. */
   const refreshReplies = () => onRepliesChange(getSuggestedReplies())
 
   return (

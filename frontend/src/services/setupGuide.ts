@@ -1,3 +1,4 @@
+/** Defines setup-guide ordering, tour content, and short-lived OAuth return state. */
 export type SetupPage = 'Dashboard' | 'Inbox' | 'Commitments' | 'Calendar' | 'Premium' | 'Settings'
 export type SetupStep = 'welcome' | 'gmail' | 'calendar' | 'tour' | 'done'
 export type SetupConnectionStep = 'gmail' | 'calendar'
@@ -110,10 +111,12 @@ export function clearSetupResume(): void {
   }
 }
 
+/** Returns the following guide step, capped at the final step. */
 export function getNextSetupStep(step: SetupStep): SetupStep {
   return SETUP_STEPS[Math.min(SETUP_STEPS.indexOf(step) + 1, SETUP_STEPS.length - 1)]
 }
 
+/** Returns the preceding guide step, capped at the first step. */
 export function getPreviousSetupStep(step: SetupStep): SetupStep {
   return SETUP_STEPS[Math.max(SETUP_STEPS.indexOf(step) - 1, 0)]
 }

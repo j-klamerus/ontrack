@@ -1,3 +1,4 @@
+/** Guided onboarding for Gmail/Calendar connections, calendar selection, and page tours. */
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, CheckCircle2, Mail, X } from 'lucide-react'
 import { getGmailConnectionStatus, startGmailConnection } from '../services/gmailAnalysis'
@@ -34,6 +35,7 @@ type SetupGuideProps = {
 
 type ConnectionState = 'checking' | 'connected' | 'disconnected' | 'error'
 
+/** Convert unknown failures into a displayable message without hiding Error details. */
 const errorMessage = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
 
 const connectionConfig = {
@@ -74,6 +76,7 @@ function CalendarChoice({ userId }: { userId: string }) {
     return () => { active = false }
   }, [userId])
 
+  /** Save a calendar immediately from the setup guide's dedicated selection step. */
   const handleChange = async (calendarId: string) => {
     setError(null)
     setSaved(false)
@@ -138,6 +141,7 @@ function ConnectionStep({ kind, userId }: { kind: SetupConnectionStep; userId: s
     return () => { active = false }
   }, [config, attempt])
 
+  /** Start provider OAuth, preserve sign-in and guide position, then leave for Google. */
   const handleConnect = async () => {
     setBusy(true)
     setConnectError(null)
@@ -152,6 +156,7 @@ function ConnectionStep({ kind, userId }: { kind: SetupConnectionStep; userId: s
     }
   }
 
+  /** Re-run the connection status check after a failed lookup. */
   const retryCheck = () => {
     setState('checking')
     setCheckError(null)
@@ -196,11 +201,13 @@ function ConnectionStep({ kind, userId }: { kind: SetupConnectionStep; userId: s
   )
 }
 
+/** Summarize current Gmail and Calendar connection status after the guide steps. */
 function DoneStep() {
   const [status, setStatus] = useState<{ gmail: boolean | null; calendar: boolean | null }>({ gmail: null, calendar: null })
 
   useEffect(() => {
     let active = true
+    /** Resolve one provider check into the corresponding completion summary value. */
     const settle = (check: () => Promise<boolean>, key: 'gmail' | 'calendar') => {
       check()
         .then((connected) => { if (active) setStatus((current) => ({ ...current, [key]: connected })) })
@@ -211,6 +218,7 @@ function DoneStep() {
     return () => { active = false }
   }, [])
 
+  /** Render one provider's checking/connected/disconnected status. */
   const row = (label: string, connected: boolean | null) => (
     <li>
       <span>{label}</span>
@@ -260,6 +268,7 @@ function SetupGuide({ userId, initialStep = 'welcome', onNavigate, onClose }: Se
   }, [step, tourPage.page])
 
   useEffect(() => {
+    /** Close the guide from any step or tour page when Escape is pressed. */
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') callbacks.current.onClose()
     }
@@ -267,6 +276,7 @@ function SetupGuide({ userId, initialStep = 'welcome', onNavigate, onClose }: Se
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
+  /** Advance the setup step or the current page in the guided tour. */
   const goNext = () => {
     if (step === 'tour' && tourIndex < SETUP_TOUR_PAGES.length - 1) {
       setTourIndex(tourIndex + 1)
@@ -275,6 +285,7 @@ function SetupGuide({ userId, initialStep = 'welcome', onNavigate, onClose }: Se
     setStep(getNextSetupStep(step))
   }
 
+  /** Return to the previous setup step or tour page while preserving tour order. */
   const goBack = () => {
     if (step === 'tour' && tourIndex > 0) {
       setTourIndex(tourIndex - 1)
@@ -285,6 +296,7 @@ function SetupGuide({ userId, initialStep = 'welcome', onNavigate, onClose }: Se
     if (previous === 'tour') setTourIndex(SETUP_TOUR_PAGES.length - 1)
   }
 
+  /** Finish the guide by returning to Dashboard and closing the overlay. */
   const finish = () => {
     onNavigate('Dashboard')
     onClose()
@@ -297,6 +309,7 @@ function SetupGuide({ userId, initialStep = 'welcome', onNavigate, onClose }: Se
     done: 'You are all set'
   }
 
+  /** Render the accessible guide heading and close action shared by its steps. */
   const header = (title: string, label: string) => (
     <header className="setup-header">
       <div>

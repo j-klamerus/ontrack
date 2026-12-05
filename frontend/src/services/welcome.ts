@@ -1,3 +1,4 @@
+/** Tracks the account's first-visit greeting separately from its current sign-in session. */
 const SEEN_KEY_PREFIX = 'ontrack-welcome-seen:'
 const SHOWN_THIS_SESSION_KEY = 'ontrack-welcome-shown-session'
 

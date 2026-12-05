@@ -1,3 +1,4 @@
+/** Dashboard summary and planner-item models plus date and conversion helpers. */
 import type { CalendarEvent, EventCategory } from '../../types/calendarEvent'
 import type { Commitment, Priority } from '../../types/commitment'
 
@@ -24,6 +25,7 @@ export type DashboardUpcomingItem = DashboardUpcomingItemBase & (
   | { kind: 'Calendar event'; sourceId: number | string; category: EventCategory; priority: Priority }
 )
 
+/** Map a stored commitment into the shared upcoming-item view model. */
 export const toUpcomingCommitment = (commitment: Commitment): DashboardUpcomingItem => ({
   id: `commitment-${commitment.id}`,
   sourceId: commitment.id,
@@ -41,6 +43,7 @@ export const toUpcomingCommitment = (commitment: Commitment): DashboardUpcomingI
   priority: commitment.priority
 })
 
+/** Map a local or Google Calendar event into the shared upcoming-item view model. */
 export const toUpcomingEvent = (event: CalendarEvent): DashboardUpcomingItem => ({
   id: `event-${event.id}`,
   sourceId: event.id,
@@ -55,6 +58,7 @@ export const toUpcomingEvent = (event: CalendarEvent): DashboardUpcomingItem => 
   priority: event.priority
 })
 
+/** Parse a date and optional 24-hour time, rejecting malformed or normalized dates. */
 export const parseDashboardDateTime = (date: string, time: string): Date | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null
@@ -74,6 +78,7 @@ export const parseDashboardDateTime = (date: string, time: string): Date | null 
   return parsed
 }
 
+/** Check against the current instant; date-only items remain upcoming through their day. */
 export const isUpcoming = ({ date, time }: DashboardUpcomingItem) => {
   const dueAt = parseDashboardDateTime(date, time)
   if (!dueAt) return false

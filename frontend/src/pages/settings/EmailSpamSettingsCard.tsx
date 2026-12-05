@@ -1,4 +1,4 @@
-// Settings UI for spam rules and exact sender-address blocks used during Inbox scans.
+/** Settings UI for spam rules and exact sender-address blocks used during Inbox scans. */
 import { useState } from 'react'
 import { getEmailSpamSettings, saveEmailSpamSettings } from '../../services/emailSpamSettings'
 import type {
@@ -31,6 +31,7 @@ const baselineSpamRuleIds = new Set([
   ...legacyBaselineSpamRulePairs.map(({ bodyId }) => bodyId)
 ])
 
+/** Load saved spam settings and migrate legacy split baseline rules when needed. */
 function getInitialSpamSettings(): EmailSpamSettings {
   const savedSettings = getEmailSpamSettings()
   const mergedRules = mergeLegacySubjectBodyRules(savedSettings.rules, legacyBaselineSpamRulePairs)
@@ -49,10 +50,11 @@ const fieldLabels: Record<EmailRuleField, string> = {
 
 type SpamSettingsState = EmailSpamSettings & { error: string }
 
+/** Accept only supported priority thresholds for hiding spam in the regular Inbox list. */
 const isSpamPriorityThreshold = (value: string): value is EmailSpamPriorityThreshold =>
   ['Never', 'High', 'Medium', 'Low', 'Always'].includes(value)
 
-/** Provides editable spam rules and a saved exact-address blocklist. */
+/** Provides editable spam rules, visibility preferences, and an exact-address blocklist. */
 function EmailSpamSettingsCard() {
   const [state, setState] = useState<SpamSettingsState>(() => {
     try {
@@ -75,7 +77,7 @@ function EmailSpamSettingsCard() {
   const [senderAddress, setSenderAddress] = useState('')
   const { rules, blockedSenders, spamPriorityThreshold, showSpam, error } = state
 
-  // Persist the complete configuration before reflecting it in the card.
+  /** Persist the complete configuration before reflecting it in the card. */
   const updateSettings = (changes: Partial<EmailSpamSettings>): boolean => {
     const nextSettings: EmailSpamSettings = {
       rules: changes.rules ?? rules,
@@ -96,7 +98,7 @@ function EmailSpamSettingsCard() {
     }
   }
 
-  // Append a custom rule, leaving the built-in set and existing rules intact.
+  /** Append a custom spam rule while preserving current rules and built-in entries. */
   const addRule = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const newRule: EmailSpamRule = {
@@ -112,7 +114,7 @@ function EmailSpamSettingsCard() {
     }
   }
 
-  // Convert the shared phrase-builder input into the rule's regex pattern.
+  /** Convert phrase-builder input into a regex pattern for the rule form. */
   const buildRegex = () => {
     const builtPattern = buildRegexFromPhrases(regexPhrases, wholeWordRegex)
     if (!builtPattern) {
@@ -123,7 +125,7 @@ function EmailSpamSettingsCard() {
     setPattern(builtPattern)
   }
 
-  // Restore missing baseline rules without duplicating customized entries.
+  /** Restore absent baseline rules and merge their legacy equivalents. */
   const loadBaselineRules = () => {
     const existingIds = new Set(rules.map(({ id }) => id))
     const missingRules = baselineSpamRules.filter(({ id }) => !existingIds.has(id))
@@ -135,7 +137,7 @@ function EmailSpamSettingsCard() {
     }
   }
 
-  // Remove only baseline-owned rules, preserving custom rules and sender blocks.
+  /** Remove baseline-owned rules while preserving custom rules and sender blocks. */
   const unloadBaselineRules = () => {
     const baselineIds = new Set([
       ...baselineSpamRules.map(({ id }) => id),
@@ -147,7 +149,7 @@ function EmailSpamSettingsCard() {
     })
   }
 
-  // Save an exact sender address once, normalized for case-insensitive matching.
+  /** Add a normalized sender address once; duplicates set a visible validation error. */
   const addBlockedSender = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const normalizedAddress = senderAddress.trim().toLocaleLowerCase()

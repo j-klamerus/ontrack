@@ -63,6 +63,7 @@ export class ConnectionTokenStore {
     return result
   }
 
+  /** Decrypt one provider/user token; absent or unreadable entries return `null`. */
   async get(provider: ConnectionProvider, userId: string): Promise<string | null> {
     return this.enqueue(async () => {
       let contents: string
@@ -91,10 +92,12 @@ export class ConnectionTokenStore {
     })
   }
 
+  /** Check whether a readable token exists for this provider and user. */
   async has(provider: ConnectionProvider, userId: string): Promise<boolean> {
     return (await this.get(provider, userId)) !== null
   }
 
+  /** Encrypt and atomically replace a non-empty provider/user refresh token. */
   async set(provider: ConnectionProvider, userId: string, token: string): Promise<void> {
     if (!token) throw new Error('Cannot store an empty token.')
 
@@ -118,6 +121,7 @@ export class ConnectionTokenStore {
     })
   }
 
+  /** Delete one provider/user token; missing files are already disconnected. */
   async delete(provider: ConnectionProvider, userId: string): Promise<void> {
     await this.enqueue(async () => {
       try {

@@ -1,4 +1,7 @@
-// Backend matching and ordering for category rules, priority rules, and spam detection.
+/**
+ * Backend matching and ordering for category, priority, and spam rules.
+ * The first category match controls the group; priority rules sort by priority then user order.
+ */
 export type EmailRuleField = 'sender' | 'email' | 'subject' | 'body' | 'subjectOrBody'
 export type EmailPriorityRuleField = EmailRuleField
 export type EmailRuleOperator = 'contains' | 'regex'
@@ -74,6 +77,7 @@ type OrderedEvaluation = {
 }
 
 // Match either case-insensitive text or the rule's already-compiled regex against its chosen field.
+/** Match one rule against its selected message field or fields. */
 const ruleMatches = <TRule extends RuleMatcher>(
   email: RuleEvaluationEmail,
   compiledRule: CompiledRule<TRule>
